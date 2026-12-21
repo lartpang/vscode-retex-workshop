@@ -11,7 +11,7 @@ function yamlFiles(file, folder, custom = []) {
   if (custom.length)
     return custom.map((value) => {
       const p = path.resolve(folder, expand(value, vars))
-      if (!fs.existsSync(p)) throw Error('找不到 YAML 设置文件 ' + p)
+      if (!fs.existsSync(p)) throw Error('YAML settings file not found: ' + p)
       return requireFile(folder, p)
     })
   for (let dir = path.dirname(file); ; dir = path.dirname(dir)) {
@@ -49,7 +49,7 @@ function formatterArgs(file, folder, o, editor, cruft, range) {
         arg,
       )
     )
-      throw Error('无效或与编辑器冲突的 latexindent 参数 ' + arg)
+      throw Error('Invalid or conflicting latexindent argument: ' + arg)
     args.push(arg)
   }
   // For structural changes use native line isolation. Plain indentation can use
@@ -61,7 +61,7 @@ function formatterArgs(file, folder, o, editor, cruft, range) {
 
 async function runFormatter({ file, folder, text, options: o, editor, range, signal }) {
   if (o.maxFileSizeKB && Buffer.byteLength(text) > o.maxFileSizeKB * 1024)
-    throw Error('文件超过 retex.format.maxFileSizeKB 限制')
+    throw Error('File exceeds the retex.format.maxFileSizeKB limit.')
   if (!text.trim()) return text
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'retex-indent-'))
   try {
@@ -81,11 +81,13 @@ async function runFormatter({ file, folder, text, options: o, editor, range, sig
         (err, out, stderr) => {
           if (err) {
             if (err.code === 'ENOENT')
-              return reject(Error('找不到 latexindent，请检查 retex.format.executable'))
-            if (err.killed && !signal?.aborted) return reject(Error('latexindent 超时或被终止'))
+              return reject(Error('Cannot find latexindent. Check retex.format.executable.'))
+            if (err.killed && !signal?.aborted)
+              return reject(Error('latexindent timed out or was terminated.'))
             return reject(Error((stderr || err.message).slice(0, 700)))
           }
-          if (!out.trim() || out.includes('\u0000')) return reject(Error('latexindent 未返回有效文档'))
+          if (!out.trim() || out.includes('\u0000'))
+            return reject(Error('latexindent did not return a valid document.'))
           resolve(out)
         },
       )
@@ -106,13 +108,14 @@ async function runFormatter({ file, folder, text, options: o, editor, range, sig
       after = output.split(eol)
     const { first, last } = range
     const suffix = lines.length - last - 1
-    if (after.length < first + suffix) throw Error('选区外行数发生变化，已取消格式化')
+    if (after.length < first + suffix)
+      throw Error('Formatting canceled because the line count changed outside the selection.')
     if (
       after.length !== lines.length &&
       (lines.slice(0, first).join(eol) !== after.slice(0, first).join(eol) ||
         lines.slice(last + 1).join(eol) !== after.slice(after.length - suffix).join(eol))
     )
-      throw Error('无法安全隔离选区，请格式化整个文档')
+      throw Error('Cannot safely isolate the selection. Format the entire document instead.')
     return [
       ...lines.slice(0, first),
       ...after.slice(first, after.length - suffix),

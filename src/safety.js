@@ -28,11 +28,12 @@ function confined(folder, file, output = false) {
 }
 function requireFile(folder, file) {
   if (!confined(folder, file) || !fs.statSync(file).isFile())
-    throw Error('文件不存在或真实路径不在当前工作区内 · ' + path.basename(file))
+    throw Error('File missing or outside the workspace · ' + path.basename(file))
   return file
 }
 function requireOutput(folder, file) {
-  if (!confined(folder, file, true)) throw Error('输出路径包含链接或超出工作区 · ' + path.basename(file))
+  if (!confined(folder, file, true))
+    throw Error('Output path contains a link or is outside the workspace · ' + path.basename(file))
   return file
 }
 function checkTree(dir) {
@@ -40,7 +41,7 @@ function checkTree(dir) {
     const p = path.join(dir, entry.name)
     if (entry.isDirectory()) checkTree(p)
     else if (!entry.isFile() || fs.lstatSync(p).nlink !== 1)
-      throw Error('构建目录中存在链接或特殊文件 · ' + entry.name)
+      throw Error('Build directory contains a link or special file · ' + entry.name)
   }
 }
 function redact(text, folder) {

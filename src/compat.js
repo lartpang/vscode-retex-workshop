@@ -22,7 +22,8 @@ function parseTranscript(text, code, engine, elapsed) {
   if (code !== 0 && !diagnostics.some((d) => d.severity === 'error'))
     diagnostics.push({
       severity: 'error',
-      message: lines.match(/^! (.+)$/m)?.[1] || lines.trim().slice(-350) || 'retex 退出码 ' + code,
+      message:
+        lines.match(/^! (.+)$/m)?.[1] || lines.trim().slice(-350) || 'retex exited with code ' + code,
     })
   const pdf = lines.match(/Output written on [\s\S]*?\.pdf\s*\((\d+) pages?,\s*([\d\s]+) bytes?\)/i)
   const errors = diagnostics.filter((d) => d.severity === 'error').length

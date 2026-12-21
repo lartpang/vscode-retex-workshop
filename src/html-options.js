@@ -1,22 +1,31 @@
 'use strict'
 const presets = {
-  inline: { label: '单页 · 内嵌资源', args: ['--html-assets=inline', '--html-split=none'] },
-  files: { label: '单页 · 外置资源', args: ['--html-assets=files', '--html-split=none'] },
-  chapter: { label: '按章拆分 · 外置资源', args: ['--html-assets=files', '--html-split=chapter'] },
-  section: { label: '按节拆分 · 外置资源', args: ['--html-assets=files', '--html-split=section'] },
+  inline: {
+    label: 'Single page · Embedded assets',
+    args: ['--html-assets=inline', '--html-split=none'],
+  },
+  files: { label: 'Single page · Separate assets', args: ['--html-assets=files', '--html-split=none'] },
+  chapter: {
+    label: 'Split by chapter · Separate assets',
+    args: ['--html-assets=files', '--html-split=chapter'],
+  },
+  section: {
+    label: 'Split by section · Separate assets',
+    args: ['--html-assets=files', '--html-split=section'],
+  },
 }
 function htmlOptions(options, args = options['export.htmlArgs'] || []) {
-  if (!Array.isArray(args)) throw Error('请使用 JSON 字符串数组')
+  if (!Array.isArray(args)) throw Error('Enter a JSON array of strings.')
   const o = { ...options }
   for (const arg of args) {
-    if (typeof arg !== 'string') throw Error('每项参数必须是字符串')
+    if (typeof arg !== 'string') throw Error('Each argument must be a string.')
     const m = arg.match(/^--html-(assets|split|raster-above)=([a-zA-Z0-9]+)$/)
     if (m?.[1] === 'assets' && ['files', 'inline'].includes(m[2])) o['export.htmlAssets'] = m[2]
     else if (m?.[1] === 'split' && ['chapter', 'section', 'none'].includes(m[2]))
       o['export.htmlSplit'] = m[2]
     else if (m?.[1] === 'raster-above' && /^(none|\d+[kM]?)$/.test(m[2]))
       o['export.htmlRasterAbove'] = m[2]
-    else throw Error('不支持的 HTML 参数 ' + arg + '。请检查 ReTeX 用户手册。')
+    else throw Error('Unsupported HTML argument: ' + arg + '. See the ReTeX manual.')
   }
   return o
 }
@@ -35,16 +44,16 @@ function installHtml(v, register, run, getOptions, targetFor) {
       description: p.args.join(' '),
     }))
     items.push(
-      { key: 'custom', label: '编辑本次参数…' },
-      { key: 'settings', label: '编辑长期设置…' },
-      { key: 'docs', label: '打开 ReTeX 手册 · HTML 和 Markdown' },
+      { key: 'custom', label: 'Edit Arguments for This Export…' },
+      { key: 'settings', label: 'Edit Default Settings…' },
+      { key: 'docs', label: 'Open the ReTeX Guide to HTML and Markdown' },
     )
     const key =
       typeof id === 'string'
         ? id
         : (
             await v.window.showQuickPick(items, {
-              placeHolder: '本次导出使用以下 HTML 参数，不改动长期设置',
+              placeHolder: 'Choose an HTML preset for this export without changing your defaults',
             })
           )?.key
     if (!key) return
@@ -55,7 +64,7 @@ function installHtml(v, register, run, getOptions, targetFor) {
     if (key === 'custom') {
       const saved = getOptions(targetFor(uri))['export.htmlArgs']
       const value = await v.window.showInputBox({
-        title: 'HTML 导出参数',
+        title: 'HTML Export Arguments',
         value: JSON.stringify(
           saved.length ? saved : [...presets.section.args, '--html-raster-above=500k'],
         ),
@@ -70,7 +79,7 @@ function installHtml(v, register, run, getOptions, targetFor) {
       if (!value) return
       args = JSON.parse(value)
     }
-    if (!args) throw Error('未知 HTML 模板')
+    if (!args) throw Error('Unknown HTML preset')
     return run(uri, { format: 'html', htmlArgs: args })
   })
 }

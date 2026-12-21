@@ -53,7 +53,7 @@ function createPreview(context, target, output, onClose) {
         const { file, line } = await sync(target, m)
         const uri = vscode.Uri.file(file)
         if (!vscode.workspace.getWorkspaceFolder(uri) || !/\.(tex|bib|sty|cls)$/i.test(file))
-          throw Error('此处对应生成文件或工作区外的文件')
+          throw Error('This position points to a generated file or a file outside the workspace.')
         const pos = new vscode.Position(Math.max(0, line - 1), 0)
         await vscode.window.showTextDocument(uri, {
           viewColumn: vscode.ViewColumn.One,

@@ -109,10 +109,10 @@ exports.run = async () => {
     for (const [engine, label] of [
       ['lualatex', 'LuaLaTeX'],
       ['pdflatex', 'pdfLaTeX'],
-      ['native-latexmk', '原生 · latexmk'],
-      ['native-pdflatex', '原生 · pdfLaTeX'],
-      ['native-xelatex', '原生 · XeLaTeX'],
-      ['native-lualatex', '原生 · LuaLaTeX'],
+      ['native-latexmk', 'Native · latexmk'],
+      ['native-pdflatex', 'Native · pdfLaTeX'],
+      ['native-xelatex', 'Native · XeLaTeX'],
+      ['native-lualatex', 'Native · LuaLaTeX'],
       ['auto', 'Auto'],
     ]) {
       assert.equal(await command(api.engineBar.command), engine)

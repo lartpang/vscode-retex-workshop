@@ -9,7 +9,7 @@ function publishHtml(t, file, reader) {
   requireOutput(t.workspaceFolder, t.work)
   checkTree(t.work)
   const name = path.basename(file)
-  if (name !== t.stem + '.html') throw Error('HTML 文件名与作业名不一致')
+  if (name !== t.stem + '.html') throw Error('The HTML file name does not match the job name.')
   const out = fs.mkdtempSync(path.join(requireOutput(t.workspaceFolder, t.dir), 'publish-html-'))
   const copy = (src, dest) => fs.copyFileSync(src, dest, fs.constants.COPYFILE_EXCL)
   function assets(src, dest) {
@@ -35,7 +35,7 @@ function publishHtml(t, file, reader) {
       copy(src, dest)
   }
   const exported = path.join(out, name)
-  if (!fs.existsSync(exported)) throw Error('未能发布 HTML')
+  if (!fs.existsSync(exported)) throw Error('Could not publish the HTML export.')
   return { exported, reader: reader && path.join(out, path.basename(reader)) }
 }
 module.exports = { publishHtml }

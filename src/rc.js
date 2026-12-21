@@ -29,13 +29,13 @@ async function authorize(plan, state, manual, ask, log) {
     if (!info) continue
     if (!allowed.has(info.digest) && !once.has(info.digest)) {
       const answer = manual ? await ask(info.file) : 'skip'
-      if (answer === 'cancel') throw Error('已取消编译')
+      if (answer === 'cancel') throw Error('Build canceled.')
       if (answer === 'always') {
         allowed.add(info.digest)
         await state.update('approvedRc', [...allowed])
       } else if (answer === 'once') once.add(info.digest)
       else {
-        log('已跳过未授权的 ' + info.file + '，可手动编译以审核配置。')
+        log('Skipped unapproved configuration ' + info.file + '. Build manually to review it.')
         continue
       }
     }
@@ -45,7 +45,8 @@ async function authorize(plan, state, manual, ask, log) {
 function approvedInfo(t, o) {
   if (!o.approvedRc) return
   const info = rcInfo(t, o)
-  if (info?.digest !== o.approvedRc) throw Error('latexmkrc 已变化，请重新确认后编译')
+  if (info?.digest !== o.approvedRc)
+    throw Error('latexmkrc has changed. Review it again before building.')
   return info
 }
 // Pass latexmk the exact bytes that were approved, even if the project file

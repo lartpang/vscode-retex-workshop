@@ -4,18 +4,19 @@ const { execFile } = require('node:child_process')
 const { promisify } = require('node:util')
 const { env, formats } = require('./config')
 const { prepare } = require('./core')
-function installTools({ register, getOptions, targetFor, output, run }) {
+function installTools({ extensionId, register, getOptions, targetFor, output, run }) {
   require('./html-options').installHtml(v, register, run, getOptions, targetFor)
   register('settings', () =>
-    v.commands.executeCommand('workbench.action.openSettings', '@ext:local-retex.retex-workshop'),
+    v.commands.executeCommand('workbench.action.openSettings', '@ext:' + extensionId),
   )
   register('terminal', async () => {
     const target = targetFor()
     const options = getOptions(target)
     const input = await v.window.showInputBox({
-      title: 'retex · 自定义命令行',
+      title: 'ReTeX · Custom Command',
       prompt:
-        '输入 JSON 参数数组并回车直接执行。此命令不追加编译参数，可覆盖文件。运行目录为 ' + target.cwd,
+        'Enter a JSON array of arguments. Press Enter to run without standard build options. This can overwrite files. Working directory: ' +
+        target.cwd,
       value: JSON.stringify(options.terminalArgs),
       validateInput(value) {
         try {
@@ -23,7 +24,7 @@ function installTools({ register, getOptions, targetFor, output, run }) {
           if (Array.isArray(args) && args.every((a) => typeof a === 'string' && !a.includes('\0')))
             return
         } catch {}
-        return '请使用字符串数组，例如 ["packages","list"]'
+        return 'Enter an array of strings, such as ["packages","list"].'
       },
     })
     if (!input) return
@@ -51,7 +52,7 @@ function installTools({ register, getOptions, targetFor, output, run }) {
   register('export', async (format) => {
     if (!formats.includes(format))
       format = await v.window.showQuickPick(formats, {
-        placeHolder: '通过 retex 导出，保留当前 PDF 预览',
+        placeHolder: 'Export with ReTeX and keep the current PDF preview',
       })
     if (format) return run(undefined, { format })
   })
@@ -96,23 +97,24 @@ function installTools({ register, getOptions, targetFor, output, run }) {
     const r = editor.document.getWordRangeAtPosition(editor.selection.active, /\\[A-Za-z@_:]+/)
     const name = r
       ? editor.document.getText(r)
-      : await v.window.showInputBox({ prompt: '输入命令名，例如 \\section' })
+      : await v.window.showInputBox({ prompt: 'Enter a command name, such as \\section' })
     if (name) return tool(['explain', '\\' + name.replace(/^\\/, '')], targetFor())
   })
   register('tools', async () => {
+    const formatterLabel = 'latexindent version and configuration paths'
     const entries = {
-      'retex 版本与 TeX Live 路径': ['--version'],
-      'retex 参数帮助': ['--help'],
-      'latexindent 版本与配置路径': ['-vv'],
-      预热编译格式: ['prepare'],
-      已下载宏包: ['packages', 'list'],
-      查询文件所属宏包: ['packages', 'which'],
-      支持的导出格式: ['--list-formats'],
-      '检查 PDF/X-4': ['check', '--pdfx=x-4'],
-      '检查 PDF/X-1a': ['check', '--pdfx=x-1a'],
+      'ReTeX version and TeX Live path': ['--version'],
+      'ReTeX command-line help': ['--help'],
+      [formatterLabel]: ['-vv'],
+      'Prepare formats': ['prepare'],
+      'List downloaded packages': ['packages', 'list'],
+      'Find the package for a file': ['packages', 'which'],
+      'List supported export formats': ['--list-formats'],
+      'Check PDF/X-4': ['check', '--pdfx=x-4'],
+      'Check PDF/X-1a': ['check', '--pdfx=x-1a'],
     }
     const item = await v.window.showQuickPick(Object.keys(entries), {
-      placeHolder: '选择工具，结果显示在 ReTeX Workshop 输出面板',
+      placeHolder: 'Choose a tool to see its results in the ReTeX Workshop output channel',
     })
     if (!item) return
     let t
@@ -121,18 +123,18 @@ function installTools({ register, getOptions, targetFor, output, run }) {
     } catch (e) {
       if (entries[item][0] === 'check') throw e
       const cwd = v.workspace.workspaceFolders?.[0]?.uri.fsPath
-      if (!cwd) throw Error('请先打开工作区')
+      if (!cwd) throw Error('Open a workspace first.')
       t = { cwd, root: path.join(cwd, 'main.tex') }
     }
     const args = entries[item]
     if (args[1] === 'which') {
-      const value = await v.window.showInputBox({ prompt: '输入文件名，例如 tikz.sty' })
+      const value = await v.window.showInputBox({ prompt: 'Enter a file name, such as tikz.sty' })
       if (!value) return
-      if (!/^[a-z0-9][a-z0-9._-]*$/i.test(value)) throw Error('请输入有效文件名或宏包名')
+      if (!/^[a-z0-9][a-z0-9._-]*$/i.test(value)) throw Error('Enter a valid file or package name.')
       args.push(value)
     }
     if (args[0] === 'check') args.push(t.pdf)
-    return tool(args, t, item.startsWith('latexindent'))
+    return tool(args, t, item === formatterLabel)
   })
 }
 module.exports = { installTools }

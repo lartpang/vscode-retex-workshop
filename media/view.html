@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -11,17 +11,17 @@
   </head>
   <body data-vendor="$VENDOR">
     <header>
-      <button id="prev" title="上一页" aria-label="上一页">‹</button>
-      <input id="num" type="number" min="1" aria-label="页码" value="1" />
+      <button id="prev" title="Previous page" aria-label="Previous page">‹</button>
+      <input id="num" type="number" min="1" aria-label="Page number" value="1" />
       <span id="total">/ …</span>
-      <button id="next" title="下一页" aria-label="下一页">›</button>
+      <button id="next" title="Next page" aria-label="Next page">›</button>
       <i></i>
-      <button id="less" title="缩小" aria-label="缩小">−</button>
-      <button id="fit" title="适应宽度">适宽</button>
-      <button id="more" title="放大" aria-label="放大">+</button>
-      <small>双击定位源码</small>
+      <button id="less" title="Zoom out" aria-label="Zoom out">−</button>
+      <button id="fit" title="Fit to width">Fit</button>
+      <button id="more" title="Zoom in" aria-label="Zoom in">+</button>
+      <small>Double-click for source</small>
     </header>
-    <main tabindex="0" aria-label="文档预览">正在加载 PDF…</main>
+    <main tabindex="0" aria-label="PDF preview">Loading PDF…</main>
     <script type="module" src="$MEDIA/view.mjs"></script>
   </body>
 </html>

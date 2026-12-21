@@ -6,20 +6,20 @@ const { properties } = require('./config')
 
 function installControls(context, register, run) {
   const bar = v.window.createStatusBarItem('retex.engine', v.StatusBarAlignment.Left, 31)
-  bar.name = 'ReTeX · 编译模式'
+  bar.name = 'ReTeX · Build Engine'
   bar.command = 'retex.cycleEngine'
   const modes = properties['retex.engine'].enum
   const labels = {
     auto: 'ReTeX · Auto',
     lualatex: 'ReTeX · LuaLaTeX',
     pdflatex: 'ReTeX · pdfLaTeX',
-    'native-latexmk': '原生 · latexmk',
-    'native-pdflatex': '原生 · pdfLaTeX',
-    'native-xelatex': '原生 · XeLaTeX',
-    'native-lualatex': '原生 · LuaLaTeX',
+    'native-latexmk': 'Native · latexmk',
+    'native-pdflatex': 'Native · pdfLaTeX',
+    'native-xelatex': 'Native · XeLaTeX',
+    'native-lualatex': 'Native · LuaLaTeX',
   }
   function next(cfg) {
-    if (!cfg) throw Error('请先打开工作区内的 TeX 文件')
+    if (!cfg) throw Error('Open a TeX file in a workspace first.')
     const saved = cfg.get('engineCycle')
     const custom = Array.isArray(saved) ? [...new Set(saved.filter((x) => modes.includes(x)))] : []
     const cycle = custom.length > 1 ? custom : modes
@@ -40,16 +40,16 @@ function installControls(context, register, run) {
     const mode = cfg.get('engine')
     bar.text = '$(arrow-swap) ' + labels[mode]
     bar.tooltip =
-      '当前文件夹使用 ' +
+      'This folder uses ' +
       labels[mode] +
-      '，点击切换到 ' +
+      '. Click to switch to ' +
       labels[next(cfg)] +
-      '。切换会停止当前编译和监听。'
+      '. Switching stops the current build and watch process.'
     bar.show()
   }
   async function select(cfg, mode) {
-    if (!cfg) throw Error('请先打开工作区内的 TeX 文件')
-    if (!modes.includes(mode)) throw Error('未知编译模式 ' + mode)
+    if (!cfg) throw Error('Open a TeX file in a workspace first.')
+    if (!modes.includes(mode)) throw Error('Unknown build mode: ' + mode)
     const scope =
       v.workspace.workspaceFolders.length > 1 || cfg.inspect('engine').workspaceFolderValue !== undefined
         ? v.ConfigurationTarget.WorkspaceFolder
@@ -70,10 +70,10 @@ function installControls(context, register, run) {
       modes.map((mode, i) => ({
         mode,
         label: labels[mode],
-        description: mode === cfg.get('engine') ? '当前模式' : '',
+        description: mode === cfg.get('engine') ? 'Current' : '',
         detail: properties['retex.engine'].enumDescriptions[i],
       })),
-      { placeHolder: '选择 ReTeX 或原生 TeX Live 编译模式' },
+      { placeHolder: 'Select a ReTeX or native TeX Live engine' },
     )
     if (m) return select(cfg, m.mode)
   })
@@ -116,11 +116,11 @@ function taskFor(folder, def, run) {
             ? v.Uri.file(path.resolve(base, def.file))
             : v.window.activeTextEditor?.document.uri
           if (!uri || !inside(base, uri.fsPath) || !/\.(tex|ltx|bib|sty|cls)$/i.test(uri.fsPath))
-            throw Error('请打开该工作区文件夹内的 TeX 文件，或在任务中指定 file。')
+            throw Error('Open a TeX file in this workspace folder or set file in the task.')
           write.fire('ReTeX · ' + path.relative(base, uri.fsPath) + '\r\n')
           const r = await run(uri, { signal: control.signal })
           code = r?.ok ? 0 : r?.cancelled ? 130 : 1
-          write.fire(redact(r?.pdf || r?.message || '编译已停止', base) + '\r\n')
+          write.fire(redact(r?.pdf || r?.message || 'Build stopped', base) + '\r\n')
         } catch (e) {
           write.fire(redact(e.message, folder.uri.fsPath) + '\r\n')
         } finally {
@@ -134,7 +134,7 @@ function taskFor(folder, def, run) {
       },
     }
   })
-  const task = new v.Task(def, folder, '编译当前论文', 'ReTeX', execution, [])
+  const task = new v.Task(def, folder, 'Build Current Document', 'ReTeX', execution, [])
   task.group = v.TaskGroup.Build
   task.presentationOptions = { reveal: v.TaskRevealKind.Silent, focus: false, clear: true }
   return task

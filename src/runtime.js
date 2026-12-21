@@ -18,7 +18,7 @@ function resolveProgram(program, env) {
 async function probe(tool, program, env) {
   const file = resolveProgram(program, env)
   const row = { tool, path: file || program, ok: false }
-  if (!file) return { ...row, error: '在 PATH 中未找到' }
+  if (!file) return { ...row, error: 'Not found on PATH' }
   try {
     const args =
       tool === 'latexmk'
@@ -39,7 +39,7 @@ async function probe(tool, program, env) {
             : l.trim(),
       )
       ?.trim()
-    if (!text) return { ...row, error: '无法识别版本信息' }
+    if (!text) return { ...row, error: 'Unrecognized version information' }
     return {
       ...row,
       ok: true,
@@ -51,11 +51,11 @@ async function probe(tool, program, env) {
       ...row,
       error:
         e.code === 'ENOENT'
-          ? '找不到可执行文件'
+          ? 'Executable not found'
           : e.code === 'EACCES'
-            ? '文件没有执行权限'
+            ? 'The file is not executable'
             : e.killed
-              ? '检测超时'
+              ? 'Version check timed out'
               : e.message.slice(0, 200),
     }
   }

@@ -24,7 +24,7 @@ fs.writeFileSync(
     'retex.restorePreview': true,
     'workbench.tips.enabled': false,
     'editor.wordWrap': 'on',
-    'window.title': 'ReTeX Workshop · 独立实例 — ${activeEditorShort}',
+    'window.title': 'ReTeX Workshop · Isolated Window — ${activeEditorShort}',
   }),
 )
 const env = require('../src/config').env()

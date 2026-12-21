@@ -30,11 +30,11 @@ test('拒绝循环或越界 root，多个入口时提示指定主文档', (t) =>
   const { dir, file } = fixture(t)
   const a = file('a.tex', '% !TeX root = b.tex')
   file('b.tex', '% !TeX root = a.tex')
-  assert.throws(() => findRoot(a, dir), /循环/)
-  assert.throws(() => findRoot(file('a.tex', '% !TeX root = ../main.tex'), dir), /工作区/)
+  assert.throws(() => findRoot(a, dir), /Circular/)
+  assert.throws(() => findRoot(file('a.tex', '% !TeX root = ../main.tex'), dir), /workspace/)
   file('b.tex', '\\documentclass{article}')
   file('c.tex', '\\documentclass{article}')
-  assert.throws(() => findRoot(file('chapter.tex'), dir), /多个/)
+  assert.throws(() => findRoot(file('chapter.tex'), dir), /Multiple/)
 })
 test('自动字体策略只针对未指定字体的 macOS CTeX', () => {
   const text = '\\documentclass[UTF8]{ctexart}'
@@ -100,7 +100,7 @@ test('兼容模式独立构建目录、受保护参数和导出设置', (t) => {
   for (const f of formats)
     assert(argsFor(target, { ...o, engine: 'auto' }, { format: f }).includes('-output-format=' + f))
   assert(argsFor(target, o, { format: 'pdf-x4' }).includes('--bleed=3mm'))
-  assert.throws(() => argsFor(target, o, { watch: true }), /auto/)
+  assert.throws(() => argsFor(target, o, { watch: true }), /Auto/)
   assert.throws(() => argsFor(target, { ...o, extraArgs: ['-output-directory=..'] }))
   assert.throws(() => layout(root, { outputDirectory: '../external' }))
   assert.throws(() => layout(root, { jobName: '..' }))
@@ -145,7 +145,7 @@ test('latexindent 禁止覆盖源码，限制文件大小，保护选区和 CRLF
   assert.equal(await runFormatter(opts), text)
   await assert.rejects(
     runFormatter({ ...opts, text: 'a'.repeat(2048), options: { maxFileSizeKB: 1 } }),
-    /限制/,
+    /limit/,
   )
   assert.equal(fs.readFileSync(f, 'utf8'), 'original')
   for (const [a, b] of [
@@ -201,7 +201,10 @@ test('交叉编译识别前言、递归引用、前缀和作业名冲突', (t) =
   assert.equal(plan.main.deps.size, 1)
   assert.equal(project(layout(a), { ...o, externalDocuments: false }, () => o).order.length, 1)
   const conflict = { ...o, jobName: 'one' }
-  assert.throws(() => project(layout(a, conflict), conflict, () => ({ ...conflict })), /输出路径相同/)
+  assert.throws(
+    () => project(layout(a, conflict), conflict, () => ({ ...conflict })),
+    /same output path/,
+  )
 })
 test('外部文档的 include 辅助文件会展开，忽略越界和重复导入', (t) => {
   const { dir, file } = fixture(t)
@@ -234,7 +237,7 @@ test('达到交叉编译轮次限制后保留旧 PDF', async (t) => {
   const plan = project(target, o, () => ({ ...o }))
   await assert.rejects(
     compileProject(plan, new AbortController().signal, () => {}, {}),
-    /仍有变化/,
+    /still changing/,
   )
   assert.equal(fs.readFileSync(target.pdf, 'utf8'), 'previous')
 })
@@ -310,7 +313,7 @@ test('原生 XeTeX 使用 XDV 页数与实际 PDF 字节，拒绝引擎错配、
   assert.equal(read().result.pages, 42)
   assert.equal(read().result.bytes, 8)
   assert.equal(read().result.passes, 0)
-  assert.throws(() => nativeResult(target, { engine: 'native-pdflatex' }, '', 0, 50), /不符/)
+  assert.throws(() => nativeResult(target, { engine: 'native-pdflatex' }, '', 0, 50), /does not match/)
 })
 
 const { authorize } = require('../src/rc')
@@ -346,11 +349,11 @@ test('原生脚本按真实文件版本授权，自动保存不弹窗也不执�
   const saved = await check(false, assert.fail)
   assert(prepare(target, saved).args.includes('-r'))
   fs.writeFileSync(rc, '$pdf_mode = 4;')
-  assert.throws(() => prepare(target, saved), /变化/)
+  assert.throws(() => prepare(target, saved), /changed/)
   assert(!prepare(target, await check(false, assert.fail)).args.includes('-r'))
   await assert.rejects(
     check(true, async () => 'cancel'),
-    /已取消/,
+    /canceled/,
   )
 })
 test('主文档、章节、索引及输出拒绝越界链接和损坏链接', async (t) => {
@@ -360,22 +363,22 @@ test('主文档、章节、索引及输出拒绝越界链接和损坏链接', as
   const external = outside.file('outside.tex', '\\documentclass{article}\n\\label{secret}')
   const ref = path.join(dir, 'copy.tex')
   fs.symlinkSync(external, ref)
-  assert.throws(() => findRoot(ref, dir), /工作区/)
-  assert.throws(() => findRoot(file('chapter.tex', '% !TeX root = copy.tex'), dir), /工作区/)
+  assert.throws(() => findRoot(ref, dir), /workspace/)
+  assert.throws(() => findRoot(file('chapter.tex', '% !TeX root = copy.tex'), dir), /workspace/)
   const o = { workspaceFolder: dir, externalDocuments: true }
   const target = layout(root, o)
-  assert.throws(() => project(target, o, () => o), /工作区/)
+  assert.throws(() => project(target, o, () => o), /workspace/)
   fs.mkdirSync(target.work, { recursive: true })
   fs.writeFileSync(path.join(target.work, 'main.fls'), 'INPUT copy.tex\n')
   assert.equal(indexSources(target, dir).places.length, 0)
   fs.symlinkSync(path.join(outside.dir, 'missing.pdf'), target.pdf)
-  assert.throws(() => requireOutput(dir, target.pdf), /链接/)
+  assert.throws(() => requireOutput(dir, target.pdf), /link/)
   fs.symlinkSync(outside.dir, path.join(dir, 'out'))
-  assert.throws(() => prepare(layout(root, { outputDirectory: 'out' }), o), /链接/)
+  assert.throws(() => prepare(layout(root, { outputDirectory: 'out' }), o), /link/)
   fs.symlinkSync(external, path.join(target.work, 'main.aux'))
   await assert.rejects(
     compile(target, o, new AbortController().signal, () => {}),
-    /链接/,
+    /link/,
   )
 })
 test('项目设置不可覆盖机器级联网策略、镜像和程序，默认不传开发者凭据', (t) => {
@@ -436,7 +439,7 @@ test('HTML 发布只复制成品与网页资源，不包含日志、外部链接
   assert.deepEqual(fs.readdirSync(out).sort(), ['paper-1.html', 'paper.html', 'paper_files'])
   assert.deepEqual(fs.readdirSync(path.join(out, 'paper_files')), ['style.css'])
   fs.symlinkSync(main, path.join(item.work, 'paper_files/link.png'))
-  assert.throws(() => publishHtml(item, main), /链接/)
+  assert.throws(() => publishHtml(item, main), /link/)
 })
 test('日志脱敏覆盖工作区、用户目录、临时目录与 URL 编码路径', (t) => {
   const { dir } = fixture(t)
@@ -464,7 +467,7 @@ test('配置执行使用已审批的私有快照，原稿变更后不复用', as
     assert.notEqual(rc, copy.file)
     fs.writeFileSync(rc, '$pdf_mode = 4;')
     assert.equal(fs.readFileSync(copy.file, 'utf8'), '$pdf_mode = 5;')
-    assert.throws(() => snapshot(target, o), /变化/)
+    assert.throws(() => snapshot(target, o), /changed/)
   } finally {
     copy.dispose()
   }
@@ -478,4 +481,31 @@ test('latexmk 版本检测同样禁用初始化文件', async (t) => {
   )
   fs.chmodSync(app, 0o700)
   assert((await probe('latexmk', app, env())).ok)
+})
+
+test('Commands, settings and PDF controls use English in every display language', () => {
+  const { contributes, description } = require('../package.json')
+  const { commands, menus, configuration, taskDefinitions } = contributes
+  const titles = new Map(commands.map(({ command, title }) => [command, title]))
+  for (const { command } of Object.values(menus).flat()) assert(titles.has(command), command)
+  assert.equal(titles.get('retex.engine'), 'Select Engine')
+  assert.equal(titles.get('retex.doctor'), 'Check Installation')
+  assert.equal(titles.get('retex.settings'), 'Settings')
+  assert.doesNotMatch(
+    JSON.stringify({ description, commands, configuration, taskDefinitions }),
+    /\p{Script=Han}/u,
+  )
+  const preview = fs.readFileSync(path.join(__dirname, '../media/view.html'), 'utf8')
+  assert.match(preview, /<html lang="en">/)
+  assert.match(preview, /aria-label="Next page"/)
+  assert.doesNotMatch(preview, /\p{Script=Han}/u)
+})
+
+test('English UI keeps Chinese headings and figure labels in reader exports', () => {
+  const html =
+    '<html lang="en-US"><title>中文论文</title><a href="#fig:sample">图 1</a><figure><figcaption>图 1 示例</figcaption></figure></html>'
+  const page = readerPage(html, '\\newlabel{fig:sample}{{1}{1}{Example}{figure.caption.1}{}}')
+  assert.match(page.html, /<html lang="zh-CN">/)
+  assert.match(page.html, /图 1 示例/)
+  assert.equal(page.missing, 0)
 })

@@ -16,7 +16,10 @@ function project(target, options, getOptions) {
   function visit(t, o) {
     requireFile(folder, t.root)
     if (nodes.has(t.root)) return nodes.get(t.root)
-    if (outputs.has(t.pdf)) throw Error('跨文档输出路径相同，请清空 retex.jobName 或区分主文档目录')
+    if (outputs.has(t.pdf))
+      throw Error(
+        'Documents share the same output path. Clear retex.jobName or use separate root directories.',
+      )
     outputs.add(t.pdf)
     const node = { target: t, options: o, deps: new Map(), links: [], sources: new Set() }
     nodes.set(t.root, node)
@@ -38,7 +41,7 @@ function project(target, options, getOptions) {
           continue
         }
         if (!options.externalDocuments) continue
-        if (file === t.root) throw Error('外部文档不能引用自身 ' + name)
+        if (file === t.root) throw Error('A document cannot reference itself: ' + name)
         const depOptions = getOptions({ root: file })
         depOptions.engine = options.engine
         const dep = visit(layout(file, depOptions), depOptions)
@@ -72,7 +75,7 @@ function readAux(built) {
       .replace(/^\\@input\{([^{}]+\.aux)\}\s*$/gm, (_, name) => read(path.resolve(built.work, name)))
   }
   const text = read(path.join(built.work, built.stem + '.aux'))
-  if (!text) throw Error('外部文档未生成辅助文件 ' + built.root)
+  if (!text) throw Error('External document did not generate an auxiliary file: ' + built.root)
   return text
 }
 
@@ -115,14 +118,18 @@ async function compileProject(plan, signal, events, mode) {
       deferPublish: true,
     })
     if (!b.ok && n !== main)
-      throw Error('外部文档 ' + path.basename(n.target.root) + ' 编译失败 · ' + b.message)
+      throw Error(
+        'External document ' + path.basename(n.target.root) + ' failed to build · ' + b.message,
+      )
     n.imports = imports
     return b
   }
   for (let round = 1; round <= main.options.externalRounds; round++) {
     for (const n of needed) {
       if (!dirty(n)) continue
-      log('交叉编译 · 第 ' + round + ' 轮 · ' + path.relative(main.target.cwd, n.target.root))
+      log(
+        'Cross-document build · Round ' + round + ' · ' + path.relative(main.target.cwd, n.target.root),
+      )
       n.built = await build(n, {})
       if (!n.built.ok) return n.built
       n.aux = readAux(n.built)
@@ -139,9 +146,9 @@ async function compileProject(plan, signal, events, mode) {
     }
   }
   throw Error(
-    '跨文档引用在 ' +
+    'Cross-document references are still changing after ' +
       main.options.externalRounds +
-      ' 轮后仍有变化，请检查循环引用或调整 retex.externalRounds',
+      ' rounds. Check for circular references or adjust retex.externalRounds.',
   )
 }
 module.exports = { project, compileProject, readAux }

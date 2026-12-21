@@ -14,7 +14,7 @@ function findRoot(file, folder) {
   requireFile(folder, file)
   const seen = new Set()
   while (inside(folder, file) && /\.(tex|ltx)$/i.test(file)) {
-    if (seen.has(file)) throw Error('循环引用的 % !TeX root')
+    if (seen.has(file)) throw Error('Circular % !TeX root reference')
     seen.add(file)
     requireFile(folder, file)
     const magic = fs.readFileSync(file, 'utf8').match(/^\s*%\s*!TeX\s+root\s*=\s*(.+)$/im)
@@ -24,7 +24,7 @@ function findRoot(file, folder) {
     }
     file = path.resolve(path.dirname(file), magic[1].trim().replace(/^"|"$/g, ''))
   }
-  if (!inside(folder, file)) throw Error('主文档不在当前工作区内')
+  if (!inside(folder, file)) throw Error('The root document is outside the workspace.')
   for (let dir = path.dirname(file); inside(folder, dir); dir = path.dirname(dir)) {
     const main = path.join(dir, 'main.tex')
     if (confined(folder, main) && fs.statSync(main).isFile() && /\\documentclass\b/.test(source(main)))
@@ -37,10 +37,13 @@ function findRoot(file, folder) {
         (f) => confined(folder, f) && fs.statSync(f).isFile() && /\\documentclass\b/.test(source(f)),
       )
     if (candidates.length === 1) return candidates[0]
-    if (candidates.length > 1) throw Error('存在多个主文档，请在章节首行指定 % !TeX root = ../paper.tex')
+    if (candidates.length > 1)
+      throw Error(
+        'Multiple root documents found. Add % !TeX root = ../paper.tex to the first line of the chapter.',
+      )
     if (dir === folder) break
   }
-  throw Error('没有找到主文档，请打开含有 \\documentclass 的 .tex 文件')
+  throw Error('No root document found. Open a .tex file containing \\documentclass.')
 }
 
 const { publishHtml } = require('./publish')
@@ -51,12 +54,13 @@ function layout(root, o = {}) {
   const cwd = path.dirname(root)
   const stem = o.jobName || path.parse(root).name
   const base = o.outputDirectory || 'build/retex'
-  if (!stem || /[/\\\0\r\n]/.test(stem) || /^\.{1,2}$/.test(stem)) throw Error('作业名不能包含路径')
+  if (!stem || /[/\\\0\r\n]/.test(stem) || /^\.{1,2}$/.test(stem))
+    throw Error('The job name must be a file name without a path.')
   if (path.isAbsolute(base) || base.split(/[\\/]/).includes('..') || path.resolve(cwd, base) === cwd)
-    throw Error('输出目录必须位于主文档目录内的子目录')
+    throw Error('Choose an output folder inside the root document directory.')
   const dir = path.resolve(cwd, base, stem)
   if (o.engine && !require('./config').properties['retex.engine'].enum.includes(o.engine))
-    throw Error('未知编译模式')
+    throw Error('Unknown build mode')
   const work = path.join(dir, o.engine && o.engine !== 'auto' ? 'work-' + o.engine : 'work')
   return {
     root,
@@ -81,12 +85,13 @@ function useFandol(text, mode, platform = process.platform) {
 }
 
 function ensureDirectory(cwd, dir) {
-  if (!inside(cwd, dir)) throw Error('输出目录越界')
+  if (!inside(cwd, dir)) throw Error('Output path is outside the build directory.')
   let part = cwd
   for (const name of path.relative(cwd, dir).split(path.sep)) {
     part = path.join(part, name)
     if (!fs.existsSync(part)) fs.mkdirSync(part)
-    if (!fs.lstatSync(part).isDirectory()) throw Error('输出目录必须是真实目录 ' + part)
+    if (!fs.lstatSync(part).isDirectory())
+      throw Error('The output directory must be a real directory: ' + part)
   }
 }
 function prepare(target, o, mode = {}) {
@@ -125,7 +130,7 @@ function prepare(target, o, mode = {}) {
     for (const name of mode.imports.keys()) {
       const file = path.resolve(t.work, name)
       if (!inside(base, file) || file === path.join(t.work, t.stem + '.aux'))
-        throw Error('外部辅助文件路径冲突 ' + name)
+        throw Error('Conflicting external auxiliary file path: ' + name)
     }
   }
   requireOutput(folder, t.work)
@@ -238,7 +243,7 @@ async function execute(target, o, signal, onEvent, mode) {
     requireOutput(t.workspaceFolder, work)
     checkTree(work)
     atomicWrite(log, redact(transcript, t.workspaceFolder))
-    if (timeout) throw Error('编译超时，请检查 retex.timeoutMs')
+    if (timeout) throw Error('Build timed out. Check retex.timeoutMs.')
     if (compat) {
       const parsed = native
         ? nativeResult(t, o, transcript, code, Date.now() - started)
@@ -254,14 +259,15 @@ async function execute(target, o, signal, onEvent, mode) {
       built.message =
         diagnostics.find((d) => d.severity === 'error')?.message ||
         report.at(-1)?.slice(0, 300) ||
-        'retex 未能完成排版'
+        'ReTeX could not finish typesetting.'
       return built
     }
     if (mode.task) return built
     if (mode.format) {
       const ext = mode.format.startsWith('pdf') ? 'pdf' : mode.format
       const file = path.join(work, path.basename(result.output || stem + '.' + ext))
-      if (!fs.existsSync(file) || !fs.statSync(file).size) throw Error('未找到导出文件 ' + file)
+      if (!fs.existsSync(file) || !fs.statSync(file).size)
+        throw Error('Missing or empty export: ' + file)
       if (mode.format === 'html' && o['export.htmlReader'] && o['export.htmlSplit'] === 'none') {
         const aux = path.join(work, stem + '.aux')
         const page = require('./html').readerPage(
@@ -274,11 +280,11 @@ async function execute(target, o, signal, onEvent, mode) {
         onEvent({
           type: 'log',
           message:
-            'HTML 阅读版 · 新增 ' +
+            'HTML reader · Anchors added: ' +
             page.count +
-            ' 个锚点 · ' +
+            ' · Unresolved links: ' +
             page.missing +
-            ' 条站内链接未匹配 · ' +
+            ' · ' +
             published.reader,
         })
         return { ...built, ...published, missing: page.missing }
@@ -289,7 +295,7 @@ async function execute(target, o, signal, onEvent, mode) {
     const real = path.join(work, stem + '.pdf')
     const size = fs.statSync(real).size
     if (!size || !result.pages || size !== result.bytes)
-      throw Error('编译器返回的 PDF 页数或大小异常，请查看 ' + log)
+      throw Error('The PDF page count or file size is invalid. See ' + log)
     if (o.symbols !== false && compat) symbols = indexSources(t, o.workspaceFolder || cwd)
     if (o.symbols === false) symbols = undefined
     if (!mode.deferPublish) publishFiles({ ...built, symbols }, o)
@@ -351,7 +357,9 @@ async function execute(target, o, signal, onEvent, mode) {
     if (streamError) throw streamError
     signal.throwIfAborted()
     if (mode.watch)
-      throw Error(timeout ? '增量编译超时' : 'retex 监听已退出 ' + report.at(-1).slice(0, 300))
+      throw Error(
+        timeout ? 'Incremental build timed out.' : 'ReTeX watch stopped: ' + report.at(-1).slice(0, 300),
+      )
     return finish(code)
   } finally {
     clearTimeout(timer)
@@ -361,7 +369,7 @@ async function execute(target, o, signal, onEvent, mode) {
   }
 }
 async function sync(target, position) {
-  if (target.synctex === false) throw Error('请在设置中启用 SyncTeX 并重新编译')
+  if (target.synctex === false) throw Error('Enable SyncTeX in Settings and rebuild.')
   const { cwd, pdf } = target
   const folder = target.workspaceFolder || cwd
   requireOutput(folder, pdf)
@@ -378,7 +386,7 @@ async function sync(target, position) {
   if (position.file && read('Page')) return { page: +read('Page'), x: +read('x'), y: +read('y') }
   if (!position.file && read('Input'))
     return { file: requireFile(folder, path.resolve(cwd, read('Input'))), line: +read('Line') }
-  throw Error('此位置没有 SyncTeX 记录，请尝试相邻正文行')
+  throw Error('No SyncTeX record here. Try a nearby line of text.')
 }
 
 module.exports = { publishFiles, inside, findRoot, layout, useFandol, compile, sync, prepare, argsFor }

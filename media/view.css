@@ -90,7 +90,7 @@ mark {
     opacity: 0;
   }
 }
-@media (max-width: 430px) {
+@media (max-width: 520px) {
   small {
     display: none;
   }

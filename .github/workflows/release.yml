@@ -121,7 +121,7 @@ jobs:
           适用于 **macOS Apple Silicon** 和 **VS Code 1.100.0 及以上版本**。
 
           1. 下载下方的 **$VSIX**，在 VS Code 命令面板运行 **Extensions: Install from VSIX…**。
-          2. 运行 **ReTeX: 检测编译环境**。插件只调用本机已有的工具，不会自动安装引擎。
+          2. 运行 **ReTeX: Check Installation**。插件只调用本机已有的工具，不会自动安装引擎。
           3. 在可信项目中打开 LaTeX 文档，点击状态栏切换引擎，使用编辑器右上角的按钮编译。
 
           [版本更新]($GITHUB_SERVER_URL/$GH_REPO/blob/$TAG/CHANGELOG.md) · [使用说明]($GITHUB_SERVER_URL/$GH_REPO/blob/$TAG/README.md) · [设置参考]($GITHUB_SERVER_URL/$GH_REPO/blob/$TAG/SETTINGS.md)

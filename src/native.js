@@ -10,8 +10,8 @@ const engines = {
 }
 const isNative = (mode) => Object.hasOwn(engines, mode)
 function nativeArgs(t, o, mode) {
-  if (mode.watch) throw Error('原生模式请使用保存自动编译。常驻监听需要 ReTeX Auto。')
-  if (mode.format || mode.task === 'profile') throw Error('导出和性能分析需要 ReTeX Auto')
+  if (mode.watch) throw Error('Use build on save for native engines. Watch requires ReTeX Auto.')
+  if (mode.format || mode.task === 'profile') throw Error('Export and profiling require ReTeX Auto.')
   const args = ['-norc']
   const approved = require('./rc').approvedFile(t, o)
   if (approved) args.push('-r', approved)
@@ -73,7 +73,8 @@ function nativeResult(t, o, transcript, code, elapsed) {
   const pages = text
     .replace(/\r?\n/g, '')
     .match(/Output written on .*?\.(?:pdf|xdv|dvi)"?\s*\((\d+) pages?\b/i)
-  if (!pages || !fs.existsSync(file)) throw Error('latexmk 未生成可验证的 PDF，请检查 ' + t.log)
+  if (!pages || !fs.existsSync(file))
+    throw Error('latexmk did not produce a verifiable PDF. See ' + t.log)
   const header = Buffer.alloc(5)
   const fd = fs.openSync(file, 'r')
   try {
@@ -81,11 +82,14 @@ function nativeResult(t, o, transcript, code, elapsed) {
   } finally {
     fs.closeSync(fd)
   }
-  if (header.toString() !== '%PDF-') throw Error('原生输出缺少 PDF 文件头')
+  if (header.toString() !== '%PDF-') throw Error('The native output is missing the PDF header.')
   r.pages = Number(pages[1])
   r.bytes = fs.statSync(file).size
   if (o.engine !== 'native-latexmk' && engine !== o.engine.slice(7))
-    throw Error('实际引擎与所选模式不符，请检查 latexmkrc。日志显示 ' + (id || '未知引擎'))
+    throw Error(
+      'The engine does not match the selected mode. Check latexmkrc. The log reports ' +
+        (id || 'an unknown engine'),
+    )
   return parsed
 }
 module.exports = { isNative, nativeArgs, nativeEnv, nativeResult }

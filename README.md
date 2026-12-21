@@ -16,7 +16,7 @@
 
 ## Install and build
 
-The current VSIX requires **Apple Silicon and VS Code 1.100.0+**. Run **Extensions: Install from VSIX…** and select the downloaded `.vsix`. The extension never installs tools for you.
+The current VSIX requires **Apple Silicon and VS Code 1.100.0+**. Extension menus and messages use English in every VS Code display language. Run **Extensions: Install from VSIX…** and select the downloaded `.vsix`. The extension never installs tools for you.
 
 ### ReTeX without a system-wide install
 
@@ -46,3 +46,5 @@ Run **ReTeX: Settings** to set tool paths. To switch between ReTeX Auto and nati
 ```
 
 Only approve a project’s `latexmkrc` if you trust its Perl code. For HTML, run **ReTeX: HTML Presets** to choose a single page or split by chapter or section.
+
+[All settings and commands](SETTINGS.md)

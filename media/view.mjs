@@ -50,7 +50,7 @@ async function overlay(p, page, token) {
     if (a.subtype !== 'Link' || !a.dest) continue
     const [x, y, r, b] = viewport.convertToViewportRectangle(a.rect)
     const link = document.createElement('a')
-    link.title = '跳转到文中引用'
+    link.title = 'Go to reference'
     Object.assign(link.style, {
       left: Math.min(x, r) + 'px',
       top: Math.min(y, b) + 'px',
@@ -132,7 +132,7 @@ function layout(at = location(), highlight = false) {
     p.el.style.width = p.w * p.scale + 'px'
     p.el.style.height = p.h * p.scale + 'px'
   }
-  get('fit').textContent = zoom ? Math.round(zoom * 100) + '%' : '适宽'
+  get('fit').textContent = zoom ? Math.round(zoom * 100) + '%' : 'Fit'
   go(at.page, at.y, highlight)
   scroll()
 }

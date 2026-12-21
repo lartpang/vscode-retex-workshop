@@ -15,6 +15,10 @@ const { htmlOptions } = require('./html-options')
 const { installControls } = require('./controls')
 const { installTools } = require('./tools')
 
+function countLabel(value, unit, plural = unit + 's') {
+  return value + ' ' + (value === 1 ? unit : plural)
+}
+
 function activate(context) {
   const channel = v.window.createOutputChannel('ReTeX Workshop')
   const output = {
@@ -58,7 +62,10 @@ function activate(context) {
     else bar.hide()
   }
   function idle() {
-    status(watcher ? '$(eye) ReTeX · 监听中' : '$(play) ReTeX', watcher ? '停止监听' : '编译当前论文')
+    status(
+      watcher ? '$(eye) ReTeX · Watching' : '$(play) ReTeX',
+      watcher ? 'Stop watching' : 'Build Current Document',
+    )
   }
   idle()
   function clearTimers() {
@@ -92,14 +99,14 @@ function activate(context) {
     if (!uri?.fsPath) uri = v.window.activeTextEditor?.document.uri
     if (!uri && last) uri = v.Uri.file(last.root)
     const folder = uri && v.workspace.getWorkspaceFolder(uri)
-    if (!folder || uri.scheme !== 'file') throw Error('请在可信工作区内打开 LaTeX 文档')
+    if (!folder || uri.scheme !== 'file') throw Error('Open a LaTeX document in a trusted workspace.')
     requireFile(folder.uri.fsPath, uri.fsPath)
     let root = roots.get(uri.fsPath)
     if (!root) {
       const fixed = v.workspace.getConfiguration('retex', uri).get('rootFile')
       root = fixed ? path.resolve(folder.uri.fsPath, fixed) : findRoot(uri.fsPath, folder.uri.fsPath)
       if (!inside(folder.uri.fsPath, root) || !fs.existsSync(root) || !/\.(tex|ltx)$/i.test(root))
-        throw Error('主文档必须是工作区内存在的 TeX 文件')
+        throw Error('The root document must be an existing TeX file in the workspace.')
       roots.set(uri.fsPath, root)
     }
     requireFile(folder.uri.fsPath, root)
@@ -144,7 +151,7 @@ function activate(context) {
   }
   function fail(e) {
     output.appendLine(String(e))
-    v.window.showErrorMessage('ReTeX · ' + e.message, '查看日志').then((a) => {
+    v.window.showErrorMessage('ReTeX · ' + e.message, 'Show Output').then((a) => {
       if (a) output.show(true)
     })
   }
@@ -159,17 +166,17 @@ function activate(context) {
     const label = (watch ? '$(eye) ' : '') + 'ReTeX · '
     if (!b.exported && !b.profile) publish(t.collection, b, o)
     if (!b.ok) {
-      status('$(error) ' + label + '编译失败', b.message)
+      status('$(error) ' + label + 'Build failed', b.message)
       if (manual) fail(Error(b.message))
       return { ok: false, message: b.message }
     }
     const r = b.result
     const summary = [
       r.engine || o.engine,
-      r.pages ? r.pages + ' 页' : '',
+      r.pages ? countLabel(r.pages, 'page') : '',
       r.seconds + ' s',
-      r.passes + ' 轮',
-      r.warnings + ' 条警告',
+      countLabel(r.passes, 'pass', 'passes'),
+      countLabel(r.warnings, 'warning'),
     ]
       .filter(Boolean)
       .join(' · ')
@@ -182,13 +189,14 @@ function activate(context) {
     }
     if (b.exported) {
       output.appendLine(b.exported)
-      v.window.showInformationMessage('已导出 ' + b.exported, '显示文件').then((a) => {
+      v.window.showInformationMessage('Exported ' + b.exported, 'Reveal File').then((a) => {
         if (a) v.commands.executeCommand('revealFileInOS', v.Uri.file(b.exported))
       })
     }
     if (b.draft || b.exported || b.profile) {
       status(
-        '$(check) ReTeX · ' + (b.exported ? '导出成功' : b.profile ? '分析完成' : '检查通过'),
+        '$(check) ReTeX · ' +
+          (b.exported ? 'Export complete' : b.profile ? 'Profiling complete' : 'Check passed'),
         summary,
       )
       return {
@@ -205,8 +213,8 @@ function activate(context) {
     t.lastResult = r
     t.buildCount = (t.buildCount || 0) + 1
     status(
-      (watch ? '' : '$(check) ') + label + r.pages + ' 页 · ' + r.seconds + ' s',
-      summary + (watch ? ' · 点击停止监听' : ''),
+      (watch ? '' : '$(check) ') + label + countLabel(r.pages, 'page') + ' · ' + r.seconds + ' s',
+      summary + (watch ? ' · Click to stop watching' : ''),
     )
     output.appendLine(t.pdf)
     if (manual && o.previewAfterBuild) await preview(t)
@@ -262,7 +270,7 @@ function activate(context) {
     let o = getOptions(target)
     if (mode.format === 'html') o = htmlOptions(o, mode.htmlArgs)
     if (mode.format || mode.task === 'profile') {
-      if (o.engine !== 'auto') output.appendLine('独立导出与性能分析使用 retex 自动模式。')
+      if (o.engine !== 'auto') output.appendLine('Exports and profiling use ReTeX Auto.')
       o.engine = 'auto'
     }
     const watch =
@@ -277,7 +285,7 @@ function activate(context) {
     mode.signal?.addEventListener('abort', abort, { once: true })
     if (mode.signal?.aborted) abort()
     flag('busy', true)
-    status('$(sync~spin) ReTeX · ' + title, '点击停止编译')
+    status('$(sync~spin) ReTeX · ' + title, 'Click to stop the build')
     output.appendLine('\n▶ ' + title)
     let lastProgress = 0
     function events(event) {
@@ -289,8 +297,8 @@ function activate(context) {
       ) {
         lastProgress = Date.now()
         status(
-          '$(sync~spin) ReTeX · 第 ' + event.pass + ' 轮 · ' + event.pages + ' 页',
-          title + ' · 点击停止',
+          '$(sync~spin) ReTeX · Pass ' + event.pass + ' · ' + countLabel(event.pages, 'page'),
+          title + ' · Click to stop',
         )
       }
       if (event.type === 'log') output.appendLine(event.message)
@@ -310,16 +318,16 @@ function activate(context) {
           context.workspaceState,
           manual,
           async (file) => {
-            const once = '仅本次允许',
-              always = '信任此版本',
-              skip = '跳过配置'
+            const once = 'Allow Once',
+              always = 'Trust This Version',
+              skip = 'Skip Configuration'
             const answer = await v.window.showWarningMessage(
-              '允许 latexmk 执行项目配置？',
+              'Allow latexmk to run this project configuration?',
               {
                 modal: true,
                 detail:
                   v.workspace.asRelativePath(file) +
-                  '\n此文件可执行 Perl 代码，关闭 shell escape 也无法限制它。信任仅适用于当前工作区内的此文件版本。',
+                  '\nThis file can run Perl code even when shell escape is disabled. Trust applies only to this version of the file in this workspace.',
               },
               skip,
               once,
@@ -341,9 +349,13 @@ function activate(context) {
       if (watch && !cross) return await monitor(target, o, control, events)
       if (cross && watcher && plan.files.has(watcher.root)) await stopWatch()
       if (watch && cross) {
-        output.appendLine('跨文档模式使用 VS Code 保存事件重建依赖，不启动单文档 --watch。')
+        output.appendLine(
+          'Cross-document builds use VS Code save events to rebuild dependencies instead of single-document watch mode.',
+        )
         if (!o.autoBuild)
-          v.window.showInformationMessage('本次执行交叉编译。如需保存后重建，请启用 retex.autoBuild。')
+          v.window.showInformationMessage(
+            'Building linked documents. Enable retex.autoBuild to rebuild on save.',
+          )
       }
       const b = cross
         ? await compileProject(plan, control.signal, events, mode)
@@ -368,7 +380,7 @@ function activate(context) {
       }
       status('$(error) ReTeX', e.message)
       if (e.code === 'ENOENT' && e.syscall?.startsWith('spawn'))
-        throw Error('找不到 ' + e.path + '，请运行 ReTeX 的“检测编译环境”')
+        throw Error('Could not find ' + e.path + '. Run ReTeX: Check Installation.')
       throw e
     } finally {
       mode.signal?.removeEventListener('abort', abort)
@@ -417,7 +429,7 @@ function activate(context) {
     ) {
       saving.add(doc.fileName)
       try {
-        if (!(await doc.save())) throw Error('未能保存当前文档')
+        if (!(await doc.save())) throw Error('Could not save the active document.')
       } finally {
         saving.delete(doc.fileName)
       }
@@ -427,11 +439,11 @@ function activate(context) {
   require('./setup').setup(register, getOptions, output)
   const engineBar = installControls(context, register, run)
   installFormatting(context, register, output)
-  installTools({ register, getOptions, targetFor, output, run })
+  installTools({ extensionId: context.extension.id, register, getOptions, targetFor, output, run })
   register('revokeTrust', async () => {
     active?.abort()
     await context.workspaceState.update('approvedRc', undefined)
-    v.window.showInformationMessage('已撤销本工作区的 latexmkrc 授权。')
+    v.window.showInformationMessage('Revoked latexmkrc trust for this workspace.')
   })
   register('build', (uri) => run(uri))
   register('watch', (uri) => run(uri, { watch: true }))
@@ -450,7 +462,7 @@ function activate(context) {
   })
   register('sync', async () => {
     const editor = v.window.activeTextEditor
-    if (!editor) throw Error('请先在源码中选择一行')
+    if (!editor) throw Error('Place the cursor in a source document first.')
     const target = targetFor(editor.document.uri)
     if (!fs.existsSync(target.pdf) && !(await enqueue(target, false))?.ok) return
     const at = await sync(target, {
@@ -462,7 +474,7 @@ function activate(context) {
   })
   register('outline', async (uri) => {
     const target = targetFor(uri)
-    if (!getOptions(target).symbols) throw Error('请在设置中启用 retex.symbols')
+    if (!getOptions(target).symbols) throw Error('Enable retex.symbols in Settings.')
     if (!target.symbols?.places && !(await enqueue(target, false))?.ok) return
     const entries = target.symbols.places
       .filter((p) => p.kind === 'section')
@@ -471,7 +483,7 @@ function activate(context) {
         description: p.file,
         item: p,
       }))
-    const picked = await v.window.showQuickPick(entries, { placeHolder: '跳转到章节' })
+    const picked = await v.window.showQuickPick(entries, { placeHolder: 'Go to Section' })
     if (!picked) return
     const loc = location(target, picked.item)
     if (loc) await v.window.showTextDocument(loc.uri, { selection: loc.range })

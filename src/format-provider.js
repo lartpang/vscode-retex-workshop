@@ -47,7 +47,7 @@ function installFormatting(context, register, output) {
           ' · ' +
           (Date.now() - start) +
           ' ms' +
-          (edit ? '' : ' · 无变化'),
+          (edit ? '' : ' · No changes'),
       )
       return edit
         ? [
@@ -81,7 +81,8 @@ function installFormatting(context, register, output) {
   )
   register('format', async () => {
     const editor = v.window.activeTextEditor
-    if (!editor || !v.languages.match(selector, editor.document)) throw Error('请先打开 TeX 文档')
+    if (!editor || !v.languages.match(selector, editor.document))
+      throw Error('Open a TeX document first.')
     const changes = await edits(
       editor.document,
       editor.options,
@@ -95,7 +96,7 @@ function installFormatting(context, register, output) {
   })
   register('formatSettings', async () => {
     const doc = v.window.activeTextEditor?.document
-    if (!doc) throw Error('请先打开 TeX 文档')
+    if (!doc) throw Error('Open a TeX document first.')
     const { file, folder, options } = config(doc)
     const files = yamlFiles(file, folder, options.yamlFiles)
     if (files.length) return v.window.showTextDocument(v.Uri.file(files.at(-1)))
@@ -105,7 +106,7 @@ function installFormatting(context, register, output) {
     const ed = await v.window.showTextDocument(template)
     if (!template.getText())
       await ed.edit((b) =>
-        b.insert(new v.Position(0, 0), "# latexindent 项目设置\ndefaultIndent: '  '\n"),
+        b.insert(new v.Position(0, 0), "# Project settings for latexindent\ndefaultIndent: '  '\n"),
       )
   })
 }

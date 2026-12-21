@@ -14,9 +14,9 @@ function setup(register, getOptions, output) {
     })
   }
   const run = (id) => v.commands.executeCommand('retex.' + id)
-  const select = '选择已有文件',
-    guide = '查看安装说明',
-    inspect = '检测环境'
+  const select = 'Select Executable',
+    guide = 'Installation Guide',
+    inspect = 'Check Installation'
   function notify(message, actions) {
     v.window.showWarningMessage(message, ...actions).then((a) => {
       if (a) run({ [guide]: 'installGuide', [select]: 'selectExecutable', [inspect]: 'doctor' }[a])
@@ -34,53 +34,54 @@ function setup(register, getOptions, output) {
       probe('latexindent', o['format.executable'], base),
     ])
     const rt = checks[0]
-    rt.source = o.executable === 'retex' ? 'PATH' : '自定义'
-    output.appendLine('\n当前模式 · ' + o.engine + '   ReTeX 来源 · ' + rt.source)
+    rt.source = o.executable === 'retex' ? 'PATH' : 'Custom path'
+    output.appendLine('\nEngine · ' + o.engine + '   ReTeX location · ' + rt.source)
     for (const c of checks) {
       output.appendLine((c.ok ? '✓ ' : '✗ ') + c.tool + ' · ' + (c.version || c.error) + '\n  ' + c.path)
       if (c.texlive) output.appendLine('  ' + c.texlive)
     }
     output.show(true)
-    if (!rt.ok) notify('ReTeX 不可用 · ' + rt.error, [guide, select])
+    if (!rt.ok) notify('ReTeX unavailable · ' + rt.error, [guide, select])
     else if (checks.some((c) => !c.ok))
       output.appendLine(
-        '缺少的工具只影响对应功能。原生模式需要 latexmk 和所选引擎，格式化需要 latexindent。',
+        'Missing tools only affect the features that use them. Native builds require latexmk and the selected engine. Formatting requires latexindent.',
       )
     return checks
   })
   register('selectExecutable', async () => {
-    const choice = await v.window.showQuickPick(['浏览并验证可执行文件…', '恢复自动查找'], {
-      placeHolder: '设置用户级 retex.executable',
+    const browse = 'Browse and Verify Executable…'
+    const choice = await v.window.showQuickPick([browse, 'Restore Automatic Detection'], {
+      placeHolder: 'Set retex.executable in User Settings',
     })
     if (!choice) return
     let file
-    if (choice.startsWith('浏览')) {
+    if (choice === browse) {
       const files = await v.window.showOpenDialog({
         canSelectMany: false,
         canSelectFiles: true,
         canSelectFolders: false,
-        openLabel: '运行 --version 验证并使用',
+        openLabel: 'Verify and Use',
       })
       if (!files?.length) return
       file = files[0].fsPath
       const check = await probe('retex', file, env())
-      if (!check.ok) throw Error('无法使用此文件 · ' + check.error)
+      if (!check.ok) throw Error('Cannot use this executable · ' + check.error)
     }
     await v.workspace.getConfiguration('retex').update('executable', file, v.ConfigurationTarget.Global)
     return run('doctor')
   })
   register('installGuide', async () => {
-    const manual = 'ReTeX 官方安装说明'
-    const texlive = 'TeX Live 安装说明'
-    const settings = '配置工具路径'
+    const manual = 'ReTeX Installation Guide'
+    const texlive = 'TeX Live Installation Guide'
+    const settings = 'Configure Tool Paths'
     const choice = await v.window.showInformationMessage(
-      '手动配置 LaTeX 编译环境',
+      'Set Up LaTeX Tools',
       {
         modal: true,
         detail: [
-          'ReTeX 模式 · 从官方发行页选择对应系统与架构的版本，自行解压，将 retex 所在目录加入 PATH，或指定 retex.executable。运行 retex --version 验证。',
-          '原生模式 · 自行安装含 latexmk 和所选引擎的 TeX Live，macOS 可使用 MacTeX。运行 latexmk -v 验证。',
-          '配置完成后请运行“ReTeX: 检测编译环境”。插件仅调用已有工具。',
+          'ReTeX · Download and extract the official build for your platform. Use Select Executable or add its folder to PATH. Check it with retex --version.',
+          'Native engines · Install TeX Live with latexmk and your preferred engine. On macOS, you can use MacTeX. Check it with latexmk -v.',
+          'Run ReTeX: Check Installation when ready. This extension only uses tools you install.',
         ].join('\n\n'),
       },
       manual,
@@ -106,7 +107,7 @@ function setup(register, getOptions, output) {
       : await probe('retex', o.executable, env())
     if (!check.ok)
       notify(
-        check.tool + ' 不可用 · ' + check.error,
+        check.tool + ' unavailable · ' + check.error,
         native ? [guide, inspect] : [guide, select, inspect],
       )
   }

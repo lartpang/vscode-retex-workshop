@@ -111,7 +111,7 @@ function env(options = {}) {
 }
 function argsFor(t, o, { watch = false, format, task } = {}) {
   const compat = o.engine && o.engine !== 'auto'
-  if (compat && watch) throw Error('增量监听需要 auto 模式。兼容模式可使用保存自动编译。')
+  if (compat && watch) throw Error('Watch requires Auto mode. Use build on save in compatibility modes.')
   const args = []
   if (task === 'profile') args.push('profile')
   if (compat) args.push('--compat=' + o.engine, '-interaction=nonstopmode', '-file-line-error')
@@ -141,7 +141,7 @@ function argsFor(t, o, { watch = false, format, task } = {}) {
   if (t.fonts) inputs.unshift('./' + path.relative(t.cwd, t.fonts))
   if (inputs.length) args.push('--texinputs=' + inputs.join(path.delimiter) + path.delimiter)
   if (format) {
-    if (!formats.includes(format)) throw Error('未知导出格式 ' + format)
+    if (!formats.includes(format)) throw Error('Unknown export format: ' + format)
     args.push('-output-format=' + format)
     if (format.includes('pdf-x')) {
       if (o['export.outputIntent']) args.push('--output-intent=' + o['export.outputIntent'])
@@ -165,7 +165,7 @@ function argsFor(t, o, { watch = false, format, task } = {}) {
         arg,
       )
     )
-      throw Error('不支持的附加参数 ' + arg + '，请使用对应设置')
+      throw Error('Unsupported extra argument: ' + arg + '. Use the corresponding setting instead.')
     args.push(arg)
   }
   args.push('-output-directory=' + path.relative(t.cwd, t.work), './' + path.basename(t.root))
