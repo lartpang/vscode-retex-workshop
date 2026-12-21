@@ -57,7 +57,32 @@ Native modes require [TeX Live](https://tug.org/texlive/) with `latexmk` and the
 
 Press **Ctrl+Alt+V** to preview the PDF and **Ctrl+Alt+J** to find the current line (**⌘⌥V** and **⌘⌥J** on macOS). Double-click the PDF to return to the source.
 
+### Speed up repeated builds
+
+Build on save waits 100 ms after the last save by default. An explicit `retex.buildDelay` still takes precedence. Increase it to group rapid saves.
+
+In **ReTeX Auto**, click the eye icon in the editor title bar or run **ReTeX: Watch**. The **Watching** status indicates a running process that tracks dependencies. Repeating Watch for the same project reuses it. Click Stop to exit. To start watching on a manual build, enable `retex.watchOnBuild`. Linked builds with multiple root documents continue to use save events.
+
+### Write with suggestions
+
+- Type `\fr`, choose `\frac` and press Tab to move from the numerator to the denominator. Suggestions include macros in the root, literal `\input` and `\include` files and local packages, with unsaved edits in open files. Paths resolve from the root document directory within the workspace. Use a `% !TeX root = ../main.tex` hint for ambiguous roots.
+- In `\usepackage{amsmath, gra}`, complete `graphicx` after the comma. The offline list also works with `\RequirePackage`. It does not check or change your TeX installation. Package names beside commands tell you where they come from.
+- Type `\alpha` to see α in the suggestion list. Hover over `$\alpha + \frac{x}{2}$`, display math or an `align` block to preview it locally with MathJax. The renderer expands simple `\newcommand`, `\renewcommand`, `\providecommand`, `\DeclareRobustCommand`, `\def` and `\DeclareMathOperator` definitions without executing the preamble. It skips unsupported, recursive or oversized formulas (over 2,048 UTF-16 units). Check final layout in the PDF.
+
+Turn off `retex.completions` or `retex.mathPreview` independently. Citation and label suggestions still use `retex.symbols` and the build index. Type more characters to narrow the results when the list reaches 240 commands or packages, or 200 labels or citations.
+
+### Read a long paper
+
+- Open **Document outline** to jump to an embedded PDF bookmark. On a narrow split the outline closes after you choose a section.
+- With the PDF focused, press **/** or click **Find**. Use **Enter** and **Shift+Enter** to move between highlighted matches and **Esc** to close. Search ignores case and whitespace and needs an extractable text layer.
+- Follow an internal reference, then use **Back** and **Forward** or **Alt+← / Alt+→** outside input fields. On macOS use **Option**. Choose **Fit width** for reading or **Fit page** to check the whole layout.
+- After a rebuild the viewer keeps the page and offset when possible. An explicit SyncTeX jump takes priority. Pagination changes can move the text.
+
 > **Comparing builds?** Save a copy of the first PDF before rebuilding. Modes keep separate auxiliary files but share the final PDF path (`build/retex/main/main.pdf` by default for `main.tex`).
+
+### Choosing a workflow
+
+ReTeX Workshop focuses on switching between ReTeX and native engines, following references and returning to your place after edits. It renders a small window of pages in a VS Code webview. If you need customizable build recipes, thumbnail navigation, facing pages or an external viewer, [LaTeX Workshop](https://github.com/James-Yu/LaTeX-Workshop) offers those controls. See the [v0.5.5 feature comparison and reproducible PDF benchmarks in Chinese](COMPARISON.zh-CN.md).
 
 ## Configure
 

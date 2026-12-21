@@ -1,4 +1,6 @@
 const v = require('vscode')
+const { installWriting } = require('./writing')
+const { prefixIndex } = require('./prefix')
 const path = require('node:path')
 const fs = require('node:fs')
 const { confined, createRedactor } = require('./safety')
@@ -11,6 +13,7 @@ function location(target, item) {
 }
 
 function installLanguage(context, lookup) {
+  installWriting(context, lookup)
   const selector = { scheme: 'file', language: 'latex' }
   // The symbol object is replaced after each successful build. Reuse its
   // lookups across mouse movement, F12 and completion requests.
@@ -35,7 +38,7 @@ function installLanguage(context, lookup) {
         detail: [b.year, b.title].filter(Boolean).join(' · '),
         info: b.author,
       })
-    const result = { labels, citations }
+    const result = { labels: { items: labels }, citations: { items: citations } }
     indexes.set(symbols, result)
     return result
   }
@@ -46,14 +49,14 @@ function installLanguage(context, lookup) {
     const target = lookup(doc.uri)
     if (!target?.symbols) return
     const data = index(target.symbols)
-    const items = /cite/i.test(m[1]) ? data.citations : data.labels
-    return { target, items }
+    const group = /cite/i.test(m[1]) ? data.citations : data.labels
+    return { target, group, prefix: line.match(/[^\s{},]*$/)[0] }
   }
   function resolve(doc, pos) {
     const range = doc.getWordRangeAtPosition(pos, /[^\\\s{},[\]]+/)
     if (!range) return
     const info = entries(doc, range.start)
-    const item = info?.items.get(doc.getText(range))
+    const item = info?.group.items.get(doc.getText(range))
     if (item) return { item, target: info.target }
   }
   context.subscriptions.push(
@@ -63,17 +66,30 @@ function installLanguage(context, lookup) {
         provideCompletionItems(doc, pos) {
           const info = entries(doc, pos)
           if (!info) return
-          const start = doc
-            .lineAt(pos.line)
-            .text.slice(0, pos.character)
-            .match(/[^\s{},]*$/)[0]
-          return Array.from(info.items.values(), (e) => {
+          const { group, prefix } = info
+          if (group.last?.prefix === prefix && group.last.pos.isEqual(pos)) return group.last.list
+          group.find ??= prefixIndex(group.items.values())
+          const limit = 200
+          const matches = group.find(prefix, limit + 1)
+          // Preserve lookups like "intro" for "sec:intro" when there is no prefix match.
+          if (!matches.length && prefix) {
+            const needle = prefix.toLowerCase()
+            for (const item of group.items.values()) {
+              if (item.name.toLowerCase().includes(needle)) matches.push(item)
+              if (matches.length > limit) break
+            }
+          }
+          const range = new v.Range(pos.translate(0, -prefix.length), pos)
+          const items = matches.slice(0, limit).map((e) => {
             const item = new v.CompletionItem(e.name, v.CompletionItemKind.Reference)
             item.detail = e.detail
             item.documentation = e.info
-            item.range = new v.Range(pos.translate(0, -start.length), pos)
+            item.range = range
             return item
           })
+          const list = new v.CompletionList(items, matches.length > limit)
+          group.last = { prefix, pos, list }
+          return list
         },
       },
       '{',

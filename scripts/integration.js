@@ -21,6 +21,8 @@ fs.writeFileSync(
 const { env } = require('../src/config')
 const { redact, requireOutput } = require('../src/safety')
 const folder = require('./fixtures').fixtures(profile, process.argv.includes('--papers'))
+if (process.argv.includes('--preview'))
+  fs.copyFileSync(path.resolve('build/preview-check/paper.pdf'), path.join(folder, 'preview-test.pdf'))
 const childEnv = {
   ...env(),
   RETEX_INTERACTIVE: process.argv.includes('--interactive') ? '1' : '',
@@ -50,15 +52,30 @@ if (process.argv.includes('--installed')) {
   if (installation.status !== 0) throw Error('VSIX installation failed')
   dev = path.join(profile, 'harness')
   fs.mkdirSync(dev)
+  fs.writeFileSync(path.join(dev, 'harness.js'), "module.exports = require('vscode')\n")
   fs.writeFileSync(
     path.join(dev, 'package.json'),
     JSON.stringify({
       name: 'retex-harness',
+      main: './harness.js',
       publisher: 'lartpang',
       version: '0.0.1',
       engines: { vscode: '^1.100.0' },
     }),
   )
+}
+const installed = path.join(profile, 'extensions')
+const location = process.argv.includes('--installed')
+  ? path.join(
+      installed,
+      fs.readdirSync(installed).find((name) => name.startsWith('lartpang.retex-workshop-')),
+    )
+  : dev
+if (process.argv.includes('--preview')) {
+  childEnv.RETEX_TEST_ASSETS = location
+  // Use the test extension's API for binary webview messages. A standalone
+  // test module has no engines.vscode declaration to enable ArrayBuffer support.
+  if (process.argv.includes('--installed')) childEnv.RETEX_HARNESS = path.join(dev, 'harness.js')
 }
 // Keep workspace-level settings changes in this temporary profile.
 const workspace = path.join(profile, 'paper.code-workspace')
@@ -82,13 +99,6 @@ const proc = spawnSync(
 )
 let smoke
 if (proc.status === 0 && !process.argv.includes('--interactive')) {
-  const installed = path.join(profile, 'extensions')
-  const location = process.argv.includes('--installed')
-    ? path.join(
-        installed,
-        fs.readdirSync(installed).find((name) => name.startsWith('lartpang.retex-workshop-')),
-      )
-    : dev
   smoke = spawnSync(process.execPath, ['test/adapter.js', location, folder], {
     ...io,
     env: { ...childEnv, RETEX_BIN: process.env.RETEX_BIN },

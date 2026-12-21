@@ -45,6 +45,7 @@ function activate(context) {
     saving = new Set()
   let active,
     watcher,
+    stopGeneration = 0,
     last,
     queue = Promise.resolve(),
     disposed = false
@@ -69,6 +70,8 @@ function activate(context) {
   }
   idle()
   function clearTimers() {
+    stopGeneration++
+    for (const t of targets.values()) t.pending = undefined
     for (const t of timers.values()) clearTimeout(t)
     timers.clear()
   }
@@ -131,7 +134,7 @@ function activate(context) {
   }
   installLanguage(context, (uri) => {
     try {
-      return targetFor(uri)
+      return targets.get(roots.get(uri.fsPath)) || targetFor(uri)
     } catch {
       return undefined
     }
@@ -163,7 +166,7 @@ function activate(context) {
   }
   async function complete(t, o, b, manual, watch = false) {
     if (disposed) return
-    const label = (watch ? '$(eye) ' : '') + 'ReTeX · '
+    const label = watch ? '$(eye) ReTeX · Watching · ' : 'ReTeX · '
     if (!b.exported && !b.profile) publish(t.collection, b, o)
     if (!b.ok) {
       status('$(error) ' + label + 'Build failed', b.message)
@@ -214,7 +217,7 @@ function activate(context) {
     t.buildCount = (t.buildCount || 0) + 1
     status(
       (watch ? '' : '$(check) ') + label + countLabel(r.pages, 'page') + ' · ' + r.seconds + ' s',
-      summary + (watch ? ' · Click to stop watching' : ''),
+      summary + (watch ? '\nWatching ' + v.workspace.asRelativePath(t.root) + ' · Click to stop' : ''),
     )
     output.appendLine(t.pdf)
     if (manual && o.previewAfterBuild) await preview(t)
@@ -229,16 +232,19 @@ function activate(context) {
       resolve = yes
       reject = no
     })
-    const current = { root: t.root, control }
+    const current = { root: t.root, control, ready }
     watcher = current
     flag('watching', true)
+    status('$(eye) ReTeX · Starting Watch', 'Click to stop watching')
     current.done = compile(t, o, control.signal, events, {
       watch: true,
       onCycle: (b) => {
         const initial = first
         first = false
+        if (control.signal.aborted || watcher !== current) return
         complete(t, o, b, initial, true)
           .then((r) => {
+            current.result = r
             if (initial) {
               settled = true
               resolve(r)
@@ -273,11 +279,22 @@ function activate(context) {
       if (o.engine !== 'auto') output.appendLine('Exports and profiling use ReTeX Auto.')
       o.engine = 'auto'
     }
+    if (mode.watch && o.engine !== 'auto') throw Error('Select ReTeX Auto to use Watch.')
+    const same = watcher?.root === target.root && !watcher.control.signal.aborted
+    // A queued save or a second Watch request must not restart the same process.
+    if (same && (mode.watch || (!manual && !mode.task && !mode.format)))
+      return watcher.result || watcher.ready
     const watch =
       mode.watch ||
-      (!mode.signal && !mode.task && !mode.format && manual && o.watchOnBuild && o.engine === 'auto')
-    if (watch || (!mode.task && !mode.format && watcher?.root === target.root)) await stopWatch()
-    if (disposed) return
+      (!mode.signal &&
+        !mode.task &&
+        !mode.format &&
+        manual &&
+        (same || o.watchOnBuild) &&
+        o.engine === 'auto')
+    const generation = stopGeneration
+    if (watch || (!mode.task && !mode.format && same)) await stopWatch()
+    if (disposed || generation !== stopGeneration) return { ok: false, cancelled: true }
     const title = v.workspace.asRelativePath(target.root)
     last = target
     const control = (active = new AbortController())
@@ -394,7 +411,11 @@ function activate(context) {
   }
   function enqueue(target, manual, mode) {
     const regular = !mode
-    if (regular || mode.watch || mode.signal) clearTimeout(timers.get(target.root))
+    const generation = stopGeneration
+    if (regular || mode.watch || mode.signal) {
+      clearTimeout(timers.get(target.root))
+      timers.delete(target.root)
+    }
     if (regular && target.pending) {
       target.pending.manual ||= manual
       return target.pending.job
@@ -402,8 +423,8 @@ function activate(context) {
     const pending = { manual }
     if (regular) target.pending = pending
     const job = (pending.job = queue.then(() => {
-      if (regular) target.pending = undefined
-      if (pending.cancelled || disposed) return { cancelled: true, ok: false }
+      if (target.pending === pending) target.pending = undefined
+      if (generation !== stopGeneration || disposed) return { cancelled: true, ok: false }
       return build(targetFor(v.Uri.file(target.root)), pending.manual, mode)
     }))
     queue = job.catch(() => {})
@@ -450,7 +471,6 @@ function activate(context) {
   register('watch', (uri) => run(uri, { watch: true }))
   register('cancel', async () => {
     clearTimers()
-    for (const t of targets.values()) if (t.pending) t.pending.cancelled = true
     active?.abort()
     await stopWatch()
   })
@@ -494,7 +514,16 @@ function activate(context) {
     v.workspace.onDidChangeConfiguration((e) => {
       if (!e.affectsConfiguration('retex')) return
       const changed = Object.keys(require('./config').properties).some(
-        (k) => !k.startsWith('retex.format.') && k !== 'retex.engineCycle' && e.affectsConfiguration(k),
+        (k) =>
+          !k.startsWith('retex.format.') &&
+          ![
+            'retex.engineCycle',
+            'retex.completions',
+            'retex.mathPreview',
+            'retex.watchOnBuild',
+            'retex.buildDelay',
+          ].includes(k) &&
+          e.affectsConfiguration(k),
       )
       if (!changed) return
       active?.abort()

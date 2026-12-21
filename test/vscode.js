@@ -37,6 +37,97 @@ function checkBibDiagnostics(folder) {
     collection.dispose()
   }
 }
+async function checkWriting(folder, extension) {
+  const context = { subscriptions: [] }
+  const source = [
+    '\\newcommand{\\myresult}[1]{#1}',
+    '\\usepackage[demo]{amsmath, gra}',
+    '\\fr',
+    '\\fr{x}{y}',
+    '$\\alpha + \\frac{x}{2}$',
+    '\\myr',
+    '\\ref{fig:}',
+    '\\cite{key}',
+    '% \\fr',
+    '\\input{commands}',
+    '\\myse',
+    '$\\myset{A}$',
+    '\\ref{eq:}',
+    '\\ref{eq:999}',
+  ]
+  const file = path.join(folder, 'build', 'writing.tex')
+  const preamble = path.join(folder, 'build', 'commands.tex')
+  fs.writeFileSync(preamble, '\\newcommand{\\myset}[1]{\\mathbb{#1}}')
+  fs.writeFileSync(file, source.join('\n'))
+  const doc = await v.workspace.openTextDocument(v.Uri.file(file))
+  const uri = doc.uri
+  const { installLanguage } = require(path.join(extension, 'src', 'language'))
+  const target = {
+    root: file,
+    workspaceFolder: folder,
+    symbols: {
+      places: [
+        { kind: 'label', name: 'fig:one', file: 'writing.tex' },
+        ...Array.from({ length: 1000 }, (_, i) => ({
+          kind: 'label',
+          name: 'eq:' + i,
+          file: 'writing.tex',
+        })),
+      ],
+      bibliography: [{ key: 'key1', title: 'Example' }],
+    },
+  }
+  installLanguage(context, () => target)
+  const suggest = async (line, col, name) => {
+    const result = await command('vscode.executeCompletionItemProvider', uri, new v.Position(line, col))
+    return result?.items.find((i) => (i.label.label || i.label) === name)
+  }
+  try {
+    const frac = await suggest(2, 3, '\\frac')
+    assert(frac?.insertText?.value?.includes('numerator'), 'fraction placeholder')
+    assert.equal(doc.getText(frac.range.replacing || frac.range), '\\fr')
+    assert.equal((await suggest(3, 3, '\\frac')).insertText, '\\frac')
+    assert(await suggest(5, 4, '\\myresult'), 'document macro')
+    const pkg = await suggest(1, source[1].length - 1, 'graphicx')
+    assert(pkg, 'package list')
+    assert.equal(doc.getText(pkg.range.replacing || pkg.range), 'gra')
+    assert(await suggest(6, source[6].length - 1, 'fig:one'), 'reference')
+    assert(await suggest(7, source[7].length - 1, 'key1'), 'citation')
+    assert.equal(await suggest(8, 5, '\\frac'), undefined)
+    assert(await suggest(10, 5, '\\myset'), 'included macro')
+    const math = async () =>
+      (await command('vscode.executeHoverProvider', uri, new v.Position(11, 3)))
+        .flatMap((h) => h.contents)
+        .find((c) => c.value?.includes('image/svg+xml;base64,'))?.value
+    const before = await math()
+    assert(before, 'included math preview')
+    const pre = await v.workspace.openTextDocument(v.Uri.file(preamble))
+    const edit = new v.WorkspaceEdit()
+    edit.replace(pre.uri, pre.lineAt(0).range, '\\newcommand{\\myset}[1]{\\mathbf{#1}}')
+    assert(await v.workspace.applyEdit(edit))
+    const after = await math()
+    assert(after && before !== after && pre.isDirty, 'unsaved math refresh')
+    const list = await command(
+      'vscode.executeCompletionItemProvider',
+      uri,
+      new v.Position(12, source[12].length - 1),
+    )
+    assert(list.isIncomplete && list.items.length === 200, 'large label list')
+    assert(await suggest(13, source[13].length - 1, 'eq:999'), 'narrow labels')
+    target.symbols = { places: [{ kind: 'label', name: 'eq:999new', file: 'writing.tex' }] }
+    assert(await suggest(13, source[13].length - 1, 'eq:999new'), 'fresh label index')
+    await pre.save()
+    const hovers = await command('vscode.executeHoverProvider', uri, new v.Position(4, 3))
+    assert(
+      hovers.some((h) =>
+        h.contents.some((c) => c.value?.includes('image/svg+xml;base64,') && c.value.includes('α')),
+      ),
+      'math hover',
+    )
+  } finally {
+    for (const subscription of context.subscriptions) subscription.dispose()
+  }
+}
 async function waitFor(test) {
   for (let i = 0; i < 450; i++) {
     if (test()) return
@@ -60,6 +151,36 @@ exports.run = async () => {
   try {
     checkBibDiagnostics(folder)
     record('PASS BibTeX diagnostic severity, location and warning filters')
+    // Exercise the packaged webview assets with a generated document in the test
+    // harness. No extension activation or workspace tools are needed.
+    const pdf = path.join(folder, 'preview-test.pdf')
+    if (process.env.RETEX_TEST_ASSETS) {
+      if (!v.workspace.isTrusted) {
+        await checkWriting(folder, process.env.RETEX_TEST_ASSETS)
+        record(
+          'PASS packaged command, macro and package completion, references, citations and math hover',
+        )
+      }
+      const view = require('../src/preview').createPreview(
+        { extensionUri: v.Uri.file(process.env.RETEX_TEST_ASSETS) },
+        { cwd: folder, workspaceFolder: folder, stem: 'preview-test', pdf },
+        { appendLine: record },
+        () => {},
+        process.env.RETEX_HARNESS ? require(process.env.RETEX_HARNESS) : v,
+      )
+      try {
+        await waitFor(() => view.pageCount === 120)
+        await view.update({ page: 80, y: 220 })
+        await waitFor(() => view.lastPage === 80)
+        fs.utimesSync(pdf, new Date(), new Date())
+        const count = view.renders
+        await Promise.all([view.update(), view.update({ page: 12, y: 240 })])
+        await waitFor(() => view.lastPage === 12 && view.renders > count)
+        record('PASS VS Code webview, 120 pages, forward search and concurrent PDF refresh')
+      } finally {
+        view.panel.dispose()
+      }
+    }
     if (!v.workspace.isTrusted && process.env.RETEX_INTERACTIVE !== '1') {
       await v.window.showTextDocument(
         await v.workspace.openTextDocument({ language: 'latex', content: '% Restricted fixture' }),
@@ -251,11 +372,14 @@ exports.run = async () => {
     assert(docx.ok && fs.existsSync(docx.exported))
     record('PASS engines, custom path, job name, profile, draft, DOCX')
     await set('autoBuild', true)
-    await set('buildDelay', 100)
+    assert.equal(config.get('buildDelay'), 100)
     const watch = await command('retex.watch')
     assert(watch.ok)
     const t = api.targets.get(root2),
       count = t.buildCount
+    assert((await command('retex.watch')).ok)
+    assert.equal(t.buildCount, count)
+    assert.match(api.buildBar.text, /Watching/)
     await edit.edit((b) => b.insert(new v.Position(2, 0), 'Updated.\n'))
     await edit.document.save()
     await waitFor(() => t.buildCount > count)

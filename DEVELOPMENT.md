@@ -2,7 +2,7 @@
 
 ## 开发与验证
 
-进入插件目录，使用 Node.js 24 与 npm。打包只准备 PDF.js。完整集成测试需要本机安装的 ReTeX、TeX Live 与 Poppler。若 retex 未在 PATH 中，请为测试和演示进程设置 RETEX_BIN 为已有可执行文件的绝对路径。
+进入插件目录，使用 Node.js 24 与 npm。打包时复制 PDF.js，并用 esbuild 将 MathJax 和 TeX 字体轮廓打入本地工作线程。运行时无需安装 npm 包。完整集成测试需要本机安装的 ReTeX、TeX Live 与 Poppler。若 retex 未在 PATH 中，请为测试和演示进程设置 RETEX_BIN 为已有可执行文件的绝对路径。
 
 ~~~sh
 npm ci --ignore-scripts
@@ -18,6 +18,33 @@ node scripts/open.js
 运行 `npm run test:papers` 可额外验证自动生成的多文件论文和参考文献。若已按 `VALIDATION.md` 在插件目录下准备官方 lshort-zh-cn 样例，还会测试两种引擎的页数和索引。脚本不读取仓库上级的论文。测试结束后删除临时工作区，脱敏摘要位于 `build/`。
 
 `node scripts/open.js` 在独立配置窗口中打开内置跨文档示例。可传入指定的 .tex 文件，窗口将打开该文件及其所在目录。
+
+## 写作辅助测试
+
+运行 `npm test` 会构建本地 MathJax 工作线程并执行 `test/authoring.test.js`。用例覆盖 30,000 个标签的前缀查询、嵌套宏和自定义数学算子、未保存修改、循环引用、越界路径和超大文件。跨文件读取限于主文件所在工作区，最多追踪 128 个路径，未打开的单个文件最多读取 2 MiB，每个项目的磁盘来源合计最多 8 MiB。公式最多执行 64 次宏替换。命令、宏包、引用的补全结果达到返回上限时，VS Code 会随前缀变化重新请求候选。
+
+下方的安装包测试另外验证了 1,000 个标签的候选分页、重新编译后索引失效以及修改未保存的依赖宏后悬停图像变化。交互式测试验证重复执行 Watch 以及保存只触发一次构建。
+
+## PDF 预览测试
+
+[预览测试脚本](scripts/preview-test.js) 使用本地 Chrome、Git 标签 `v0.5.4` 和带 hyperref 的 pdfLaTeX。完成上面的 npm 依赖安装后，可在 macOS 项目根目录运行以下命令。Playwright Core 只安装到测试目录。
+
+~~~sh
+npm run assets
+npm install --prefix build/preview-tools --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
+RUNS=9 NODE_PATH="$PWD/build/preview-tools/node_modules" \
+  LATEX_WORKSHOP_DIR="$HOME/.vscode/extensions/james-yu.latex-workshop-10.20.1" \
+  node scripts/preview-test.js
+~~~
+
+`LATEX_WORKSHOP_DIR` 应指向已安装的 LaTeX Workshop 目录。省略该变量时只对比 v0.5.4 和当前源码。Chrome 安装在非默认位置时设置 `CHROME_BIN`。脚本生成 120 页测试文档，轮换查看器顺序，在隔离的浏览器上下文中测量前端耗时并检查阅读交互。每次运行会覆盖 `build/preview-check/` 中的样例、`results.json`、`outline.png` 和 `find.png`。参见[测试结果和适用范围](COMPARISON.zh-CN.md#预览性能实测)。
+
+生成样例后可在独立的 VS Code 配置中验证打包后的预览器。测试工具还会用临时文档注册安装包中的语言服务，验证命令、宏包、自定义宏、引用补全与公式悬停返回的 SVG。此步骤还需要上文的集成测试环境。请保留 `build/preview-check/paper.pdf`，如果 retex 不在 PATH 中，先设置 `RETEX_BIN`。
+
+~~~sh
+npm run package
+npm run test:vsix -- --preview
+~~~
 
 ## 发布到 GitHub Releases
 

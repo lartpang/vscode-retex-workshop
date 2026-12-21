@@ -1,4 +1,4 @@
-# ReTeX Workshop 0.5.4 Settings Reference
+# ReTeX Workshop 0.6.0 Settings Reference
 
 Run **ReTeX: Settings** to edit these options. User settings apply to this machine. Workspace settings can override defaults for a project.
 
@@ -21,7 +21,7 @@ Run **ReTeX: Settings** to edit these options. User settings apply to this machi
 | Setting | Default | Scope | Description |
 | --- | --- | --- | --- |
 | `retex.autoBuild` | `true` | Workspace or user | Build when a TeX or BibTeX file is saved. Consecutive saves are grouped into one build. |
-| `retex.buildDelay` | `600` | Workspace or user | Delay in milliseconds before starting a build after the last save. Minimum: 0. Maximum: 60000. |
+| `retex.buildDelay` | `100` | Workspace or user | Delay in milliseconds before starting a build after the last save. Minimum: 0. Maximum: 60000. |
 | `retex.watchOnBuild` | `false` | Workspace or user | Start retex --watch on manual builds to rebuild when dependencies change. Requires Auto mode. Use Stop Build or Watch to stop it. |
 | `retex.checkpointMs` | `0` | Workspace or user | Minimum interval between incremental page checkpoints in milliseconds. Set to 0 for the engine default. Minimum: 0. |
 | `retex.passes` | `0` | Workspace or user | Maximum typesetting passes. Set to 0 to let the engine decide. One pass may leave unresolved references. Minimum: 0. Maximum: 100. |
@@ -97,6 +97,13 @@ Run **ReTeX: Settings** to edit these options. User settings apply to this machi
 | `retex.format.extraArgs` | `[]` | User | Extra latexindent arguments, one per item. File overwrite, output redirection and check mode are not allowed. |
 | `retex.format.timeoutMs` | `15000` | Workspace or user | Formatting timeout in milliseconds. Set to 0 for no limit. Minimum: 0. Maximum: 2147483647. |
 | `retex.format.maxFileSizeKB` | `4096` | Workspace or user | Maximum file size for formatting in KiB. Set to 0 for no limit. Minimum: 0. |
+
+## Writing
+
+| Setting | Default | Scope | Description |
+| --- | --- | --- | --- |
+| `retex.completions` | `true` | Workspace or user | Suggest LaTeX commands, project macros and package names while typing. |
+| `retex.mathPreview` | `true` | Workspace or user | Preview math and simple project macros locally on hover and show symbol glyphs in command suggestions. |
 
 ## Command Palette
 

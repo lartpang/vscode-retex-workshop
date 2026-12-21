@@ -4,7 +4,7 @@
   "icon": "assets/logo.png",
   "description": "Build LaTeX projects with ReTeX or native TeX Live, preview PDFs with SyncTeX, format with latexindent, and export HTML.",
   "publisher": "lartpang",
-  "version": "0.5.4",
+  "version": "0.6.0",
   "engines": {
     "vscode": "^1.100.0"
   },
@@ -46,21 +46,26 @@
     "vendor/pdf.worker.min.mjs",
     "vendor/pdfjs-LICENSE",
     "LICENSE",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "vendor/math-worker.cjs",
+    "vendor/mathjax-LICENSE"
   ],
   "scripts": {
     "assets": "node scripts/assets.js",
-    "test": "node --test test/core.test.js test/platform.test.js",
+    "test": "node scripts/assets.js && node --test test/core.test.js test/platform.test.js test/reader.test.mjs test/authoring.test.js",
     "test:vscode": "node scripts/integration.js",
     "package": "npm run assets && vsce package --no-dependencies --out retex-workshop.vsix",
     "publish:marketplace": "vsce publish --packagePath retex-workshop.vsix",
     "test:vsix": "node scripts/integration.js --installed",
-    "format": "prettier --write src/*.js scripts/*.js test/*.js media/* package.json",
+    "format": "prettier --write src/*.js scripts/*.js scripts/*.mjs test/*.js media/* package.json",
     "test:papers": "node scripts/integration.js --installed --papers"
   },
   "devDependencies": {
+    "@mathjax/mathjax-tex-font": "4.1.3",
+    "@mathjax/src": "4.1.3",
     "@vscode/vsce": "4.1.1",
-    "pdfjs-dist": "5.7.284",
+    "esbuild": "0.28.2",
+    "pdfjs-dist": "6.5.438",
     "prettier": "3.10.3"
   },
   "contributes": {
@@ -123,7 +128,8 @@
       {
         "command": "retex.watch",
         "category": "ReTeX",
-        "title": "Watch"
+        "title": "Watch",
+        "icon": "$(eye)"
       },
       {
         "command": "retex.export",
@@ -215,7 +221,7 @@
       "editor/title": [
         {
           "command": "retex.build",
-          "when": "resourceExtname =~ /\\.(tex|ltx)$/i && !retex.busy",
+          "when": "resourceExtname =~ /\\.(tex|ltx)$/i && !retex.busy && !retex.watching",
           "group": "navigation@1"
         },
         {
@@ -240,8 +246,8 @@
         },
         {
           "command": "retex.watch",
-          "when": "resourceExtname =~ /\\.(tex|ltx)$/i",
-          "group": "retex@1"
+          "when": "resourceExtname =~ /\\.(tex|ltx)$/i && config.retex.engine == auto && !retex.busy && !retex.watching",
+          "group": "navigation@1.5"
         },
         {
           "command": "retex.format",
@@ -413,7 +419,7 @@
           },
           "retex.buildDelay": {
             "type": "integer",
-            "default": 600,
+            "default": 100,
             "scope": "resource",
             "description": "Delay in milliseconds before starting a build after the last save.",
             "minimum": 0,
@@ -872,6 +878,23 @@
             "minimum": 0
           }
         }
+      },
+      {
+        "title": "ReTeX · Writing",
+        "properties": {
+          "retex.completions": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "Suggest LaTeX commands, project macros and package names while typing."
+          },
+          "retex.mathPreview": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "Preview math and simple project macros locally on hover and show symbol glyphs in command suggestions."
+          }
+        }
       }
     ],
     "taskDefinitions": [
@@ -909,5 +932,10 @@
   "bugs": {
     "url": "https://github.com/lartpang/vscode-retex-workshop/issues"
   },
-  "homepage": "https://github.com/lartpang/vscode-retex-workshop#readme"
+  "homepage": "https://github.com/lartpang/vscode-retex-workshop#readme",
+  "overrides": {
+    "@vscode/vsce": {
+      "minimatch": "11.0.20"
+    }
+  }
 }

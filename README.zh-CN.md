@@ -57,6 +57,31 @@ ReTeX 可以复用本机 TeX Live 的宏包和字体。**插件默认以离线�
 
 按 **Ctrl+Alt+V** 打开 PDF 预览，按 **Ctrl+Alt+J** 定位当前行（macOS 分别为 **⌘⌥V** 和 **⌘⌥J**）。双击 PDF 正文返回源码。
 
+### 缩短保存后的等待
+
+默认在最后一次保存后等待 100 毫秒再构建。之前手动设置过 `retex.buildDelay` 的项目仍沿用原值。若频繁保存会触发过多构建，可调高这个值。
+
+在 **ReTeX · Auto** 模式下，点击编辑器标题栏的眼睛图标或运行 **ReTeX: Watch**。状态栏显示 **Watching** 时，引擎会持续监听依赖变化。再次运行 Watch 会复用同一项目的监听进程。点击停止按钮即可退出。将 `retex.watchOnBuild` 设为 `true` 可让手动构建启动监听。涉及多份主文档的联合构建继续由保存事件触发。
+
+### 补全命令、宏包和预览公式
+
+- 输入 `\fr`，选择 `\frac`，用 Tab 从分子跳到分母。补全可识别主文件、`\input`、`\include` 和本地宏包中的命令。打开文件的未保存修改也能使用。
+- 在 `\usepackage{amsmath, gra}` 的逗号后补全 `graphicx`，也支持带选项的 `\RequirePackage`。候选来自内置目录，不检查本机安装情况。命令旁会标出来源，选择后不会自动引入或安装宏包。
+- 输入 `\alpha` 时，候选中会显示 α。将鼠标悬停在 `$\alpha + \frac{x}{2}$`、独立公式或 `align` 环境上，可查看本地 MathJax 预览。支持简单的 `\newcommand`、`\renewcommand`、`\providecommand`、`\DeclareRobustCommand`、`\def` 和 `\DeclareMathOperator`。预览只做有限的文本展开，不执行导言区。遇到不支持的宏、递归或超过 2,048 个 UTF-16 单元的公式时会跳过。实际排版以编译出的 PDF 为准。
+
+跨文件识别只跟随工作区内以明文给出的依赖路径，相对路径从主文件目录解析。模板有多个主文件时，可在章节开头写入 `% !TeX root = ../main.tex`。
+
+可分别关闭 `retex.completions` 和 `retex.mathPreview`。文献和标签补全仍使用 `retex.symbols` 及编译索引。命令和宏包最多显示 240 项，标签和文献最多显示 200 项，继续输入前缀即可缩小范围。
+
+### 阅读长论文
+
+- 点击左上角的 **Document outline**，从 PDF 书签跳到章节。窄分栏中，选择章节后目录自动收起。
+- 在预览区按 **/** 或点击放大镜，输入要查找的文字。用 **Enter** 和 **Shift+Enter** 切换高亮结果，按 **Esc** 关闭。查找忽略大小写和空白，需要 PDF 有可提取的文字。
+- 点击文内引用后，用工具栏的前进、后退按钮返回，或在输入框外按 **Alt+← / Alt+→**（macOS 用 **Option**）。阅读正文可选 **Fit width**，检查整页版式可选 **Fit page**。
+- 重新编译时尽量保持页码和页内位置。主动使用 SyncTeX 时优先跳到指定位置。重新分页后，同一段文字可能移到其他页。
+
+参阅[v0.5.5 与 LaTeX Workshop 的功能取舍及 120 页 PDF 实测](COMPARISON.zh-CN.md)，了解两者在编译、编辑、预览和导出上的区别。
+
 > **对比排版时，请在重新编译前另存第一份 PDF。** 各模式的辅助文件分开保存，最终 PDF 共用同一路径。主文件为 `main.tex` 时默认输出到 `build/retex/main/main.pdf`。
 
 ## 配置

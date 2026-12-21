@@ -1,11 +1,13 @@
 'use strict'
 // This scanner only schedules simple, top-level literal dependencies.
 // Do not speculate about the value of user-defined TeX conditionals.
-function dependencies(text) {
-  const source = text
-    .replace(/(?<!\\)%.*$/gm, '')
-    .replace(/\\begin\{(verbatim\*?|lstlisting|minted|comment)\}[\s\S]*?\\end\{\1\}/g, '')
-    .replace(/\\verb\*?([^\w\s]).*?\1/g, '')
+function dependencies(text, { writing = false } = {}) {
+  const source = writing
+    ? text
+    : text
+        .replace(/(?<!\\)%.*$/gm, '')
+        .replace(/\\begin\{(verbatim\*?|lstlisting|minted|comment)\}[\s\S]*?\\end\{\1\}/g, '')
+        .replace(/\\verb\*?([^\w\s]).*?\1/g, '')
   const tokens = /\\([a-zA-Z@]+|.)|[{}]/g
   const arg = /\s*(?:\[([^\]]*)\]\s*)?(?:\[[^\]]*\]\s*)?\{([^{}\\#$%\r\n]+)\}/y
   const stack = [],
@@ -42,7 +44,11 @@ function dependencies(text) {
     }
     if (braces) continue
     if (cmd === 'endinput') break
-    if (!['end', 'externaldocument', 'input', 'include'].includes(cmd)) continue
+    if (
+      !['end', 'externaldocument', 'input', 'include'].includes(cmd) &&
+      !(writing && (cmd === 'usepackage' || cmd === 'RequirePackage'))
+    )
+      continue
     arg.lastIndex = tokens.lastIndex
     const args = arg.exec(source)
     if (!args) continue
@@ -51,7 +57,12 @@ function dependencies(text) {
       if (args[2].trim() === 'document') break
       continue
     }
-    found.push({ cmd, prefix: args[1] || '', value: args[2].trim() })
+    found.push({
+      ...(writing ? { position: m.index } : {}),
+      cmd,
+      prefix: args[1] || '',
+      value: args[2].trim(),
+    })
   }
   return found
 }
