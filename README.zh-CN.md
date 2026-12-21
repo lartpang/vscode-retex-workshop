@@ -16,11 +16,22 @@
 
 ## 安装与编译
 
-1. 当前版本支持 **Apple Silicon Mac** 和 **VS Code 1.100.0 及以上版本**。在命令面板运行 **Extensions: Install from VSIX…**，选择下载的 `.vsix` 文件。
-2. 自行安装 [ReTeX](https://severin-lemaignan.gitlab.io/retex/retex-manual-3.html#section.2)，或安装包含 `latexmk` 和所需引擎的 [TeX Live](https://tug.org/texlive/)。插件不会自动安装工具。
-3. 打开可信项目，运行 **ReTeX: 检测编译环境**。点击状态栏的引擎名称切换模式，在 `.tex` 编辑器右上角点击 **▶** 或按 **⌘⌥B** 编译。
+当前 VSIX 适用于 **Apple Silicon Mac 和 VS Code 1.100.0 及以上版本**。在命令面板运行 **Extensions: Install from VSIX…**，选择下载的 `.vsix` 文件。插件不会自动安装工具。
 
-按 **⌘⌥V** 打开 PDF 预览，按 **⌘⌥J** 定位当前行。双击 PDF 正文返回源码。
+### 便携使用 ReTeX
+
+1. [下载官方 Apple Silicon 预编译包](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-aarch64-macos.tar.gz)，解压后将可执行文件 `retex` 放在自己选定的目录。
+2. 打开可信项目，运行 **ReTeX: 选择 ReTeX 可执行文件**，选中 `retex` 以设置 `retex.executable`，再运行 **ReTeX: 检测编译环境**。无需自行编译或修改 `PATH`。
+
+ReTeX 可以复用本机 TeX Live 的宏包和字体。**插件默认以离线模式运行 ReTeX。** 如果没有安装 TeX Live，可将兼容的[宏包归档](https://severin-lemaignan.gitlab.io/retex/retex-manual-3.html#subsection.2.6)（`retex-NAME-YEAR.tar.xz`）放在 `retex` 所在目录，或在 VS Code **用户设置**中关闭 `retex.offline`，允许引擎按需下载缺失的宏包。
+
+已安装 Rust 的用户也可以运行 `cargo install retex`。如果 macOS 阻止启动，或需要其他平台的版本，请参阅[官方安装指南](https://severin-lemaignan.gitlab.io/retex/retex-manual-3.html#section.2)。
+
+### 编译
+
+点击状态栏的引擎名称切换模式。原生模式只需安装包含 `latexmk` 和所选引擎的 [TeX Live](https://tug.org/texlive/)，无需安装 ReTeX。
+
+在 `.tex` 编辑器右上角点击 **▶** 或按 **⌘⌥B** 编译。按 **⌘⌥V** 打开 PDF 预览，按 **⌘⌥J** 定位当前行。双击 PDF 正文返回源码。
 
 ## 配置
 
@@ -34,6 +45,6 @@
 }
 ```
 
-ReTeX 默认离线运行。项目中的 `latexmkrc` 可执行 Perl 代码，请仅在信任其内容时授权。导出网页时，运行 **ReTeX: 套用 HTML 导出模板**，可选择单页、按章或按节导出。
+项目中的 `latexmkrc` 可执行 Perl 代码，请仅在信任其内容时授权。导出网页时，运行 **ReTeX: 套用 HTML 导出模板**，可选择单页、按章或按节导出。
 
 [查看全部设置与命令](SETTINGS.md)

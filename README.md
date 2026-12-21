@@ -16,11 +16,22 @@
 
 ## Install and build
 
-1. On **macOS with Apple Silicon** and **VS Code 1.100.0+**, run **Extensions: Install from VSIX…** and select the downloaded `.vsix`.
-2. Install [ReTeX](https://severin-lemaignan.gitlab.io/retex/retex-manual-3.html#section.2) or [TeX Live](https://tug.org/texlive/) with `latexmk` and your preferred engine. The extension never installs tools for you.
-3. Open a trusted project and run **ReTeX: Check Installation** from the Command Palette. Click the status bar engine name to switch modes, then click **▶** in a `.tex` editor or press **⌘⌥B**.
+The current VSIX requires **Apple Silicon and VS Code 1.100.0+**. Run **Extensions: Install from VSIX…** and select the downloaded `.vsix`. The extension never installs tools for you.
 
-Press **⌘⌥V** to open the PDF preview and **⌘⌥J** to find the current line. Double-click the PDF to return to the source.
+### ReTeX without a system-wide install
+
+1. [Download the official Apple Silicon binary](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-aarch64-macos.tar.gz). Extract the archive and keep the `retex` executable in a folder of your choice.
+2. Open a trusted project. Run **ReTeX: Select Executable** to set `retex.executable`, then run **ReTeX: Check Installation**. You can leave `PATH` unchanged.
+
+ReTeX can use packages and fonts from an existing TeX Live installation. **The extension runs ReTeX offline by default.** Without TeX Live, place a compatible [package bundle](https://severin-lemaignan.gitlab.io/retex/retex-manual-3.html#subsection.2.6) (`retex-NAME-YEAR.tar.xz`) beside `retex`, or turn off `retex.offline` in **User Settings** to let the engine download missing packages.
+
+If you use Rust, you can also run `cargo install retex`. See the [installation guide](https://severin-lemaignan.gitlab.io/retex/retex-manual-3.html#section.2) for macOS launch restrictions and other platforms.
+
+### Build
+
+Click the engine name in the status bar to switch modes. Native modes use [TeX Live](https://tug.org/texlive/) with `latexmk` and the selected engine, and work without ReTeX.
+
+Click **▶** in a `.tex` editor or press **⌘⌥B** to build. Press **⌘⌥V** to preview the PDF and **⌘⌥J** to find the current line. Double-click the PDF to return to the source.
 
 ## Configure
 
@@ -34,4 +45,4 @@ Run **ReTeX: Settings** to set tool paths. To switch between ReTeX Auto and nati
 }
 ```
 
-ReTeX runs offline by default. Only approve a project’s `latexmkrc` if you trust its Perl code. For HTML, run **ReTeX: HTML Presets** to choose a single page or split by chapter or section.
+Only approve a project’s `latexmkrc` if you trust its Perl code. For HTML, run **ReTeX: HTML Presets** to choose a single page or split by chapter or section.
