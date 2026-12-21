@@ -1,6 +1,7 @@
 {
   "name": "retex-workshop",
   "displayName": "ReTeX Workshop",
+  "icon": "assets/logo.png",
   "description": "在 VS Code 中切换 ReTeX 与原生 TeX Live，支持跨文档编译、PDF 双向定位、latexindent 格式化和 HTML 导出。",
   "publisher": "lartpang",
   "version": "0.5.0",
@@ -28,6 +29,7 @@
   },
   "files": [
     "src/**",
+    "assets/logo.png",
     "media/**",
     "NOTICE.md",
     "vendor/pdf.min.mjs",
