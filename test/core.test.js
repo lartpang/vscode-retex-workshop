@@ -115,6 +115,81 @@ test('兼容日志只报告最后一轮，支持路径空格和换行', () => {
   const error = parseTranscript('./chap 2/中文.tex:34: Undefined control sequence.', 1, 'lualatex', 900)
   assert.equal(error.diagnostics[0].line, 34)
 })
+test('Compatibility builds keep BibTeX warnings on the bibliography and publish the PDF', () => {
+  const log = [
+    'This is retex, first',
+    './old.tex:7: Undefined control sequence.',
+    'This is retex, final',
+    'LaTeX Warning: Label(s) may have changed.',
+    'Output written on main.pdf (50 pages, 12345 bytes).',
+    ...Array.from(
+      { length: 193 },
+      (_, i) => 'retex: refs.bib:' + (i + 13) + ': warning (BibTeX): entry has no publisher',
+    ),
+  ].join('\r\n')
+  const { result, diagnostics } = parseTranscript(log, 0, 'pdflatex', 10)
+  assert.equal(result.status, 'ok')
+  assert.equal(result.errors, 0)
+  assert.equal(result.warnings, 194)
+  assert.equal(result.pages, 50)
+  assert.deepEqual(diagnostics[1], {
+    severity: 'warning',
+    origin: 'BibTeX',
+    file: 'refs.bib',
+    line: 13,
+    message: 'entry has no publisher',
+  })
+  assert.equal(diagnostics.at(-1).line, 205)
+})
+
+test('Located warnings and hints do not hide TeX or BibTeX errors', () => {
+  const log = [
+    'retex: C:\\my refs\\refs.bib:10:3: Warning (bibtex): missing publisher',
+    './main.tex:4: Package hyperref Warning: token removed',
+    './main.tex:5: warning: undefined reference',
+    'retex: main.tex:6: hint: rerun',
+    'retex: refs.bib:15: error (BibTeX): malformed entry',
+    './main.tex:8: Undefined control sequence. See warning above.',
+  ].join('\n')
+  const { diagnostics, result } = parseTranscript(log, 0, 'lualatex', 0)
+  assert.equal(result.status, 'failed')
+  assert.equal(result.errors, 2)
+  assert.equal(result.warnings, 3)
+  assert.deepEqual(
+    diagnostics.map((d) => d.severity),
+    ['warning', 'warning', 'warning', 'hint', 'error', 'error'],
+  )
+  assert.equal(diagnostics[0].origin, 'BibTeX')
+  assert.equal(diagnostics[0].file, 'C:\\my refs\\refs.bib')
+  assert.equal(diagnostics[0].column, 3)
+  assert.equal(diagnostics[4].origin, 'BibTeX')
+  assert.equal(diagnostics[4].line, 15)
+  assert.equal(diagnostics[5].line, 8)
+})
+
+test('A nonzero exit still fails when the only located diagnostic is a warning', () => {
+  const { diagnostics, result } = parseTranscript(
+    'retex: refs.bib:4: warning (BibTeX): missing publisher\n! Emergency stop.',
+    1,
+    'pdflatex',
+    0,
+  )
+  assert.equal(result.status, 'failed')
+  assert.equal(result.errors, 1)
+  assert.equal(result.warnings, 1)
+  assert.equal(diagnostics[1].message, 'Emergency stop.')
+  const failed = parseTranscript(
+    'retex: refs.bib:4: warning (BibTeX): missing publisher',
+    2,
+    'pdflatex',
+    0,
+  )
+  assert.equal(failed.result.status, 'failed')
+  assert.equal(failed.diagnostics[0].severity, 'warning')
+  assert.match(failed.diagnostics[1].message, /exited with code 2/)
+  assert.doesNotMatch(failed.diagnostics[1].message, /missing publisher/)
+})
+
 test('兼容模式读取依赖与引用索引', (t) => {
   const { dir, file } = fixture(t)
   const root = file('main.tex', '\\bibliography{refs}')
@@ -668,3 +743,89 @@ test('English UI keeps Chinese headings and figure labels in reader exports', ()
   assert.match(page.html, /图 1 示例/)
   assert.equal(page.missing, 0)
 })
+
+function setupFixture(t, responses, { startup = false, remote = false } = {}) {
+  const commands = {},
+    calls = [],
+    saved = [],
+    links = [],
+    prompts = []
+  const selected = path.join(os.tmpdir(), 'portable tools', 'retex')
+  const api = {
+    window: {
+      showQuickPick: async (items) => items[0],
+      showOpenDialog: async () => [{ fsPath: selected }],
+      showWarningMessage: async (message, ...actions) => {
+        prompts.push({ message, actions })
+        const choice = responses.shift()
+        if (choice) assert(actions.includes(choice))
+        return choice
+      },
+    },
+    env: {
+      remoteName: remote ? 'ssh-remote' : undefined,
+      openExternal: async (url) => {
+        links.push(url)
+        return false
+      },
+    },
+    Uri: { parse: (value) => value },
+    ConfigurationTarget: { Global: 1 },
+    workspace: {
+      workspaceFolders: startup ? [{ uri: { fsPath: os.tmpdir() } }] : [],
+      getConfiguration: () => ({ update: async (...args) => saved.push(args) }),
+    },
+    commands: { executeCommand: async (id) => calls.push(id) },
+  }
+  t.mock.method(require('../src/runtime'), 'probe', async (tool, file) => {
+    if (tool !== 'retex') return { tool, ok: true }
+    calls.push(file)
+    return calls.length === 1
+      ? { tool, ok: false, error: 'Version check timed out', quarantined: true }
+      : { tool, ok: true }
+  })
+  require('../src/setup').setup(
+    (id, fn) => {
+      commands[id] = fn
+    },
+    () => ({ executable: selected }),
+    { appendLine() {}, show() {} },
+    api,
+  )
+  return { commands, calls, saved, links, prompts, selected }
+}
+
+test('ReTeX selection opens guidance, retries the same file and saves only after success', async (t) => {
+  const f = setupFixture(t, ['Open Privacy & Security', 'Apple Guide', 'Retry'])
+  await f.commands.selectExecutable()
+  assert.deepEqual(f.links, [
+    'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension',
+    'https://support.apple.com/en-us/102445',
+  ])
+  assert.match(f.prompts[1].message, /Could not open.*System Settings/)
+  assert.deepEqual(f.calls, [f.selected, f.selected, 'retex.doctor'])
+  assert.deepEqual(f.saved, [['executable', f.selected, 1]])
+})
+
+test('Dismissing a blocked selection preserves user settings and does not run the file again', async (t) => {
+  const f = setupFixture(t, [])
+  await f.commands.selectExecutable()
+  assert.deepEqual(f.saved, [])
+  assert.deepEqual(f.calls, [f.selected])
+  assert.deepEqual(f.links, [])
+})
+
+for (const startup of [true, false]) {
+  test(
+    (startup ? 'Startup' : 'Check Installation') +
+      ' offers retry without opening local settings for a remote host',
+    async (t) => {
+      const f = setupFixture(t, ['Retry'], { startup, remote: true })
+      if (!startup) await f.commands.doctor()
+      await new Promise(setImmediate)
+      assert.deepEqual(f.prompts[0].actions, ['Apple Guide', 'Retry'])
+      assert.deepEqual(f.calls, [f.selected, 'retex.doctor'])
+      assert.deepEqual(f.saved, [])
+    },
+  )
+}

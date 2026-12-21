@@ -4,7 +4,7 @@
   "icon": "assets/logo.png",
   "description": "Build LaTeX projects with ReTeX or native TeX Live, preview PDFs with SyncTeX, format with latexindent, and export HTML.",
   "publisher": "lartpang",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "engines": {
     "vscode": "^1.100.0"
   },

@@ -31,24 +31,40 @@ function programCandidates(program, searchPath, paths = path) {
     .map((dir) => paths.join(dir, program))
 }
 function resolveProgram(program, env) {
+  let failure
   for (const file of programCandidates(program, env.PATH)) {
     try {
+      if (!fs.statSync(file).isFile()) {
+        failure ||= { path: file, error: 'Expected an executable file, got a directory or special file' }
+        continue
+      }
       fs.accessSync(file, fs.constants.X_OK)
       // TeX selects its format by argv[0]. Keep the symlink name.
-      if (fs.statSync(file).isFile()) return file
-    } catch {}
+      return { path: file }
+    } catch (e) {
+      if (e.code === 'EACCES' || e.code === 'EPERM')
+        failure ||= { path: file, error: 'Permission denied. Check the file’s execute permissions.' }
+    }
   }
+  return (
+    failure || {
+      path: program,
+      error: path.isAbsolute(program)
+        ? 'Executable not found at the configured path'
+        : 'Not found on PATH',
+    }
+  )
 }
 function requireProgram(program, env) {
   const file = resolveProgram(program, env)
-  if (!file) throw Error('Use an executable name on PATH or an absolute executable path: ' + program)
-  return file
+  if (file.error) throw Error(file.error + ' · ' + program)
+  return file.path
 }
-async function probe(tool, program, env) {
+async function probe(tool, program, env, run = exec) {
   env = { ...env, PATH: safePath(env.PATH) }
-  const file = resolveProgram(program, env)
-  const row = { tool, path: file || program, ok: false }
-  if (!file) return { ...row, error: 'Not found on PATH' }
+  const row = { tool, ...resolveProgram(program, env), ok: false }
+  if (row.error) return row
+  const file = row.path
   try {
     const args =
       tool === 'latexmk'
@@ -58,7 +74,7 @@ async function probe(tool, program, env) {
           : tool === 'synctex'
             ? ['help']
             : ['--version']
-    const { stdout, stderr } = await exec(file, args, { env, timeout: 8000, maxBuffer: 512 * 1024 })
+    const { stdout, stderr } = await run(file, args, { env, timeout: 8000, maxBuffer: 512 * 1024 })
     const lines = (stdout + '\n' + stderr).trim().split(/\r?\n/)
     const text = lines
       .find((l) =>
@@ -77,17 +93,34 @@ async function probe(tool, program, env) {
       ...(tool === 'retex' ? { texlive: lines.find((l) => /^TeX Live /.test(l)) } : {}),
     }
   } catch (e) {
-    return {
-      ...row,
-      error:
-        e.code === 'ENOENT'
-          ? 'Executable not found'
-          : e.code === 'EACCES'
-            ? 'The file is not executable'
-            : e.killed
-              ? 'Version check timed out'
-              : e.message.slice(0, 200),
+    const denied = e.code === 'EACCES' || e.code === 'EPERM'
+    if (e.code === 'ENOENT') row.error = 'Executable or its interpreter not found'
+    else if (denied) row.error = 'Permission denied when starting the executable'
+    else if (e.killed) row.error = 'Version check timed out'
+    else if (e.signal) row.error = 'Version check stopped by ' + e.signal
+    else row.error = 'Version check failed (' + (e.code ?? 'unknown error') + ')'
+
+    // Quarantine alone does not imply a block. Only investigate plausible launch failures.
+    if (
+      tool === 'retex' &&
+      process.platform === 'darwin' &&
+      (denied || e.killed || e.signal === 'SIGKILL')
+    ) {
+      try {
+        const { stdout } = await run('/usr/bin/xattr', ['-p', 'com.apple.quarantine', file], {
+          env,
+          timeout: 1500,
+          maxBuffer: 4096,
+        })
+        if (stdout.trim()) {
+          row.quarantined = true
+          row.error += '. macOS Gatekeeper may have blocked this download.'
+        }
+      } catch {
+        // Missing attributes and unavailable system tools must preserve the original diagnosis.
+      }
     }
+    return row
   }
 }
 module.exports = { probe, safePath, requireProgram, programCandidates }

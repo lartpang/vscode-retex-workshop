@@ -5,6 +5,38 @@ const assert = require('node:assert/strict')
 const { sync } = require('../src/core')
 const command = (...args) => v.commands.executeCommand(...args)
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+function checkBibDiagnostics(folder) {
+  const { parseTranscript } = require('../src/compat')
+  const { publish } = require('../src/language')
+  const cwd = fs.mkdtempSync(path.join(folder, 'build', 'diagnostics-'))
+  const bib = v.Uri.file(path.join(cwd, 'refs.bib'))
+  fs.writeFileSync(bib.fsPath, '\n@book{sample,title={Example}}\n')
+  const log =
+    'retex: refs.bib:2: warning (BibTeX): missing publisher\nretex: refs.bib:2: error (BibTeX): bad entry'
+  const { diagnostics } = parseTranscript(log, 1, 'pdflatex', 0)
+  const target = { workspaceFolder: folder, cwd, root: path.join(cwd, 'main.tex'), diagnostics }
+  const collection = v.languages.createDiagnosticCollection('retex-test')
+  try {
+    for (const [showWarnings, bibWarnings] of [
+      [true, false],
+      [true, true],
+      [false, true],
+    ]) {
+      publish(collection, target, { showWarnings, bibWarnings })
+      const items = collection.get(bib)
+      assert.equal(items.length, showWarnings && bibWarnings ? 2 : 1)
+      assert.equal(items.at(-1).severity, v.DiagnosticSeverity.Error)
+      if (items.length === 2) {
+        assert.equal(items[0].severity, v.DiagnosticSeverity.Warning)
+        assert.equal(items[0].range.start.line, 1)
+        assert.equal(items[0].source, 'retex · BibTeX')
+      }
+      assert(!collection.has(v.Uri.file(target.root)))
+    }
+  } finally {
+    collection.dispose()
+  }
+}
 async function waitFor(test) {
   for (let i = 0; i < 450; i++) {
     if (test()) return
@@ -26,6 +58,8 @@ exports.run = async () => {
     fs.appendFileSync(log, line + '\n')
   }
   try {
+    checkBibDiagnostics(folder)
+    record('PASS BibTeX diagnostic severity, location and warning filters')
     if (!v.workspace.isTrusted && process.env.RETEX_INTERACTIVE !== '1') {
       await v.window.showTextDocument(
         await v.workspace.openTextDocument({ language: 'latex', content: '% Restricted fixture' }),

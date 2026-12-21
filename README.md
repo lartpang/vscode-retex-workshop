@@ -27,7 +27,15 @@ Install the tools for your platform separately. Choose ReTeX or a native TeX Liv
 
 ReTeX can use packages and fonts from an existing TeX Live installation. **The extension runs ReTeX offline by default.** Without TeX Live, place a compatible [package bundle](https://severin-lemaignan.gitlab.io/retex/retex-manual-3.html#subsection.2.6) (`retex-NAME-YEAR.tar.xz`) beside `retex`, or turn off `retex.offline` in **User Settings** to let the engine download missing packages.
 
-If you use Rust, you can also run `cargo install retex`. See the [installation guide](https://severin-lemaignan.gitlab.io/retex/retex-manual-3.html#section.2) for macOS launch restrictions and other platforms.
+If you use Rust, you can also run `cargo install retex`. See the [installation guide](https://severin-lemaignan.gitlab.io/retex/retex-manual-3.html#section.2) for other platforms.
+
+### First launch on macOS
+
+If the version check times out or macOS stops the process, the extension checks for a download quarantine flag. This flag alone cannot confirm that Gatekeeper blocked ReTeX. The extension never removes it.
+
+1. If macOS says it cannot verify the developer, check that the file came from the official release and has not been modified. If macOS reports malware or damage, stop and get a fresh copy.
+2. For a verified copy, select **Open Privacy & Security** or open **System Settings → Privacy & Security** on the Mac running ReTeX. Look for **Open Anyway** next to `retex`. See [Apple’s guide](https://support.apple.com/en-us/102445) for details.
+3. Return to VS Code and choose **Retry**. **Select Executable** saves the path only after verification succeeds. If you dismissed the notification, run **ReTeX: Select Executable** again.
 
 ## From draft to submission
 

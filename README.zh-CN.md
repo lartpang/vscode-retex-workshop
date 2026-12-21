@@ -27,7 +27,15 @@
 
 ReTeX 可以复用本机 TeX Live 的宏包和字体。**插件默认以离线模式运行 ReTeX。** 如果没有安装 TeX Live，可将兼容的[宏包归档](https://severin-lemaignan.gitlab.io/retex/retex-manual-3.html#subsection.2.6)（`retex-NAME-YEAR.tar.xz`）放在 `retex` 所在目录，或在 VS Code **用户设置**中关闭 `retex.offline`，允许引擎按需下载缺失的宏包。
 
-已安装 Rust 的用户也可以运行 `cargo install retex`。如果 macOS 阻止启动，或需要其他平台的版本，请参阅[官方安装指南](https://severin-lemaignan.gitlab.io/retex/retex-manual-3.html#section.2)。
+已安装 Rust 的用户也可以运行 `cargo install retex`。其他平台请参阅[官方安装指南](https://severin-lemaignan.gitlab.io/retex/retex-manual-3.html#section.2)。
+
+### macOS 首次启动
+
+版本检查超时或进程被系统终止时，插件会检查文件的下载隔离标记。仅凭这个标记无法确定 Gatekeeper 是否拦截了 ReTeX，插件也不会移除标记。
+
+1. 如果 macOS 提示无法验证开发者，请先确认文件来自官方发布页且未经修改。如果系统提示存在恶意软件或文件已损坏，请停止运行，重新获取可信版本。
+2. 确认文件可信后，点击 **Open Privacy & Security**，或在运行 ReTeX 的 Mac 上打开**系统设置 → 隐私与安全性**，查找 `retex` 对应的 **“仍要打开”**。详细步骤见 [Apple 官方指南](https://support.apple.com/zh-cn/102445)。
+3. 回到 VS Code 点击 **Retry**。**Select Executable** 只在验证成功后保存路径。如果已关闭通知，请重新运行 **ReTeX: Select Executable**。
 
 ## 从写作到投稿
 

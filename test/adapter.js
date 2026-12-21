@@ -69,6 +69,27 @@ async function run() {
     assert.equal((await sync(b, { file: root, line: 3 })).page, 1)
     record('PASS ' + engine + ' / SyncTeX')
   }
+  const cited = path.join(folder, 'cited.tex')
+  fs.writeFileSync(
+    cited,
+    '\\documentclass{article}\n\\begin{document}\n\\cite{sample}\n\\bibliographystyle{plain}\n\\bibliography{books}\n\\end{document}\n',
+  )
+  fs.writeFileSync(
+    path.join(folder, 'books.bib'),
+    '\n@book{sample,author={A. Example},title={Example},year={2020}}\n',
+  )
+  for (const engine of ['pdflatex', 'lualatex']) {
+    const b = await build(cited, engine)
+    assert.equal(b.result.errors, 0)
+    assert(fs.existsSync(b.pdf))
+    assert(
+      b.diagnostics.some(
+        (d) =>
+          d.severity === 'warning' && d.origin === 'BibTeX' && d.file === 'books.bib' && d.line === 2,
+      ),
+    )
+    record('PASS ' + engine + ' PDF with a located BibTeX warning')
+  }
   const html = await build(root, 'auto', { format: 'html' })
   assert(fs.existsSync(html.reader))
   assert.deepEqual(fs.readdirSync(path.dirname(html.exported)).sort(), [

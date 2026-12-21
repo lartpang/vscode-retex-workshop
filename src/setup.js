@@ -1,11 +1,11 @@
 'use strict'
-const v = require('vscode')
 const path = require('node:path')
 const { env } = require('./config')
 const { nativeEnv, isNative } = require('./native')
-const { probe } = require('./runtime')
+const runtime = require('./runtime')
 
-function setup(register, getOptions, output) {
+function setup(register, getOptions, output, v = require('vscode')) {
+  const { probe } = runtime
   const options = () => {
     const uri = v.window.activeTextEditor?.document.uri
     const folder = (uri && v.workspace.getWorkspaceFolder(uri)) || v.workspace.workspaceFolders?.[0]
@@ -17,11 +17,42 @@ function setup(register, getOptions, output) {
   const select = 'Select Executable',
     guide = 'Installation Guide',
     inspect = 'Check Installation'
-  function notify(message, actions) {
-    v.window.showWarningMessage(message, ...actions).then((a) => {
-      if (a) run({ [guide]: 'installGuide', [select]: 'selectExecutable', [inspect]: 'doctor' }[a])
-    })
+  async function retryBlocked(check) {
+    const privacy = 'Open Privacy & Security',
+      help = 'Apple Guide',
+      retry = 'Retry'
+    const actions = v.env.remoteName ? [help, retry] : [privacy, help, retry]
+    const instructions =
+      'If macOS cannot verify the developer, confirm the download is genuine before choosing Open Anyway in System Settings → Privacy & Security. Never override a malware warning.'
+    let message = 'ReTeX · ' + check.error + ' ' + instructions
+    for (;;) {
+      const choice = await v.window.showWarningMessage(message, ...actions)
+      if (!choice || choice === retry) return choice === retry
+      const url =
+        choice === privacy
+          ? 'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension'
+          : 'https://support.apple.com/en-us/102445'
+      let opened = false
+      try {
+        opened = await v.env.openExternal(v.Uri.parse(url))
+      } catch {
+        // The settings URL may be unavailable on older macOS versions.
+      }
+      message =
+        (opened ? 'Retry ReTeX after reviewing the warning. ' : 'Could not open ' + choice + '. ') +
+        instructions
+    }
   }
+  async function notify(check, actions) {
+    if (check.quarantined) {
+      if (await retryBlocked(check)) return run('doctor')
+      return
+    }
+    const name = check.tool === 'retex' ? 'ReTeX' : check.tool
+    const a = await v.window.showWarningMessage(name + ' unavailable · ' + check.error, ...actions)
+    if (a) return run({ [guide]: 'installGuide', [select]: 'selectExecutable', [inspect]: 'doctor' }[a])
+  }
+  const logError = (e) => output.appendLine(e.message)
   register('doctor', async () => {
     const o = options(),
       base = env()
@@ -41,7 +72,7 @@ function setup(register, getOptions, output) {
       if (c.texlive) output.appendLine('  ' + c.texlive)
     }
     output.show(true)
-    if (!rt.ok) notify('ReTeX unavailable · ' + rt.error, [guide, select])
+    if (!rt.ok) notify(rt, [guide, select]).catch(logError)
     else if (checks.some((c) => !c.ok))
       output.appendLine(
         'Missing tools only affect the features that use them. Native builds require latexmk and the selected engine. Formatting requires latexindent.',
@@ -64,8 +95,12 @@ function setup(register, getOptions, output) {
       })
       if (!files?.length) return
       file = files[0].fsPath
-      const check = await probe('retex', file, env())
-      if (!check.ok) throw Error('Cannot use this executable · ' + check.error)
+      for (;;) {
+        const check = await probe('retex', file, env())
+        if (check.ok) break
+        if (!check.quarantined) throw Error('Cannot use this executable · ' + check.error)
+        if (!(await retryBlocked(check))) return
+      }
     }
     await v.workspace.getConfiguration('retex').update('executable', file, v.ConfigurationTarget.Global)
     return run('doctor')
@@ -80,6 +115,11 @@ function setup(register, getOptions, output) {
         modal: true,
         detail: [
           'ReTeX · Download and extract the official build for your platform. Use Select Executable or add its folder to PATH. Check it with retex --version.',
+          ...(process.platform === 'darwin'
+            ? [
+                'If macOS cannot verify the developer, check Privacy & Security in System Settings. Only allow a verified download. Never override a malware warning.',
+              ]
+            : []),
           'Native engines · Install TeX Live with latexmk and your preferred engine. On macOS, you can use MacTeX. Check it with latexmk -v.',
           'Run ReTeX: Check Installation when ready. This extension only uses tools you install.',
         ].join('\n\n'),
@@ -105,12 +145,8 @@ function setup(register, getOptions, output) {
     const check = native
       ? await probe('latexmk', o['native.latexmkPath'], nativeEnv({}, o, env()))
       : await probe('retex', o.executable, { ...env(), PATH: env(o).PATH })
-    if (!check.ok)
-      notify(
-        check.tool + ' unavailable · ' + check.error,
-        native ? [guide, inspect] : [guide, select, inspect],
-      )
+    if (!check.ok) return notify(check, native ? [guide, inspect] : [guide, select, inspect])
   }
-  startup().catch((e) => output.appendLine(e.message))
+  startup().catch(logError)
 }
 module.exports = { setup }

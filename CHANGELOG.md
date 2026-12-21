@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.3
+
+- Fix ReTeX compatibility builds that treated BibTeX warnings as errors and rejected valid PDFs. Warnings now respect the Problems filters and point to the correct bibliography line.
+- Distinguish missing executables, permission errors and version check timeouts. When macOS may have blocked a ReTeX download, review Apple’s guidance and retry the same file without changing its security attributes.
+
 ## 0.5.2
 
 - Install one universal VSIX on Windows, macOS and Linux. The extension uses the ReTeX or TeX Live tools installed on your system.

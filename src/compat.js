@@ -9,22 +9,53 @@ function read(file) {
     return ''
   }
 }
+
+function transcriptDiagnostic(line) {
+  // ReTeX prefixes its own diagnostics. The prefix is not part of the file name.
+  const text = line.replace(/^retex:\s+/i, '')
+  const location = text.match(
+    /^(.+?\.(?:tex|sty|cls|bib|aux|bbl|def|cfg|ltx|fd|clo)):(\d+):(?:(\d+):)?\s*(.+)$/i,
+  )
+  const at = {}
+  if (location) {
+    at.file = location[1]
+    at.line = +location[2]
+    if (location[3]) at.column = +location[3]
+  }
+  const message = location ? location[4] : text
+  const label = message.match(/^(error|warning|hint|note|info)(?:\s+\(([^)]+)\))?:\s*(.*)$/i)
+  if (label && (location || text !== line || label[2])) {
+    const level = label[1].toLowerCase()
+    const severity = level === 'error' || level === 'warning' ? level : 'hint'
+    const diagnostic = { ...at, severity, message: label[3] }
+    if (label[2]) diagnostic.origin = /^bibtex$/i.test(label[2]) ? 'BibTeX' : label[2]
+    return diagnostic
+  }
+  const warning = message.match(/^(?:LaTeX(?: Font)?|Package \S+|Class \S+) Warning:\s*(.*)$/i)
+  if (warning) return { ...at, severity: 'warning', message: warning[1] }
+  // TeX's -file-line-error output often has no explicit severity.
+  if (location) return { ...at, severity: 'error', message }
+}
+
 function parseTranscript(text, code, engine, elapsed) {
   const passes = text.split(/^This is retex,/m)
   const lines = passes.at(-1).replace(/\r/g, '')
   const diagnostics = []
-  for (const m of lines.matchAll(
-    /^(.+?\.(?:tex|sty|cls|bib|aux|bbl|def|cfg|ltx|fd|clo)):(\d+):\s*(.+)$/gim,
-  ))
-    diagnostics.push({ severity: 'error', file: m[1], line: +m[2], message: m[3] })
-  for (const m of lines.matchAll(/^(?:LaTeX(?: Font)?|Package \S+|Class \S+) Warning: (.*)$/gm))
-    diagnostics.push({ severity: 'warning', message: m[1] })
-  if (code !== 0 && !diagnostics.some((d) => d.severity === 'error'))
+  for (const line of lines.split('\n')) {
+    const diagnostic = transcriptDiagnostic(line)
+    if (diagnostic) diagnostics.push(diagnostic)
+  }
+  if (code !== 0 && !diagnostics.some((d) => d.severity === 'error')) {
+    // A failed process may end with a warning. Do not repeat it as the error.
+    const cause = lines.match(/^! (.+)$/m)?.[1]
     diagnostics.push({
       severity: 'error',
       message:
-        lines.match(/^! (.+)$/m)?.[1] || lines.trim().slice(-350) || 'retex exited with code ' + code,
+        cause ||
+        (!diagnostics.length && lines.trim().slice(-350)) ||
+        'Engine exited with code ' + code + '. See the build log.',
     })
+  }
   const pdf = lines.match(/Output written on [\s\S]*?\.pdf\s*\((\d+) pages?,\s*([\d\s]+) bytes?\)/i)
   const errors = diagnostics.filter((d) => d.severity === 'error').length
   return {
@@ -33,7 +64,7 @@ function parseTranscript(text, code, engine, elapsed) {
       engine,
       status: code === 0 && !errors ? 'ok' : 'failed',
       errors,
-      warnings: diagnostics.length - errors,
+      warnings: diagnostics.filter((d) => d.severity === 'warning').length,
       seconds: Math.round(elapsed) / 1000,
       passes: Math.max(1, passes.length - 1),
       pages: pdf ? +pdf[1] : 0,
