@@ -1,9 +1,10 @@
 # Changelog
 
-## 0.5.3
+## 0.5.4
 
 - Fix ReTeX compatibility builds that treated BibTeX warnings as errors and rejected valid PDFs. Warnings now respect the Problems filters and point to the correct bibliography line.
 - Distinguish missing executables, permission errors and version check timeouts. When macOS may have blocked a ReTeX download, review Apple’s guidance and retry the same file without changing its security attributes.
+- On Windows, report a selected directory correctly even if a similarly named executable exists beside it.
 
 ## 0.5.2
 

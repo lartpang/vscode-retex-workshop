@@ -31,6 +31,17 @@ function programCandidates(program, searchPath, paths = path) {
     .map((dir) => paths.join(dir, program))
 }
 function resolveProgram(program, env) {
+  // Windows adds .exe during lookup. A directory selected by its absolute
+  // path should never resolve to a different file beside it.
+  if (process.platform === 'win32' && absolute(program, path) && !path.extname(program)) {
+    try {
+      if (fs.statSync(program, { throwIfNoEntry: false })?.isDirectory())
+        return { path: program, error: 'Expected an executable file, got a directory' }
+    } catch (e) {
+      if (e.code === 'EACCES' || e.code === 'EPERM')
+        return { path: program, error: 'Permission denied at the configured path' }
+    }
+  }
   let failure
   for (const file of programCandidates(program, env.PATH)) {
     try {

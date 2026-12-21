@@ -55,6 +55,10 @@ test('Missing paths, directories and permission errors give distinct diagnostics
   assert.match((await check('retex')).error, /PATH/)
   assert.match((await check(file)).error, /configured path/)
   assert.match((await check(folder)).error, /directory/)
+  const directory = path.join(folder, 'tools')
+  fs.mkdirSync(directory)
+  fs.writeFileSync(directory + '.exe', '')
+  assert.match((await check(directory)).error, /directory/)
   if (process.platform !== 'win32') {
     fs.writeFileSync(file, '', { mode: 0o600 })
     assert.match((await check(file)).error, /Permission denied/)
