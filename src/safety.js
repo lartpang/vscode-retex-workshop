@@ -44,23 +44,67 @@ function checkTree(dir) {
       throw Error('Build directory contains a link or special file · ' + entry.name)
   }
 }
-function redact(text, folder) {
-  let result = String(text)
-  const paths = []
+// Keep one mask per invocation so echoed values can be removed from stderr,
+// diagnostics and JSON logs without changing the arguments sent to the tool.
+function createRedactor(folder, options = {}, customArgs = []) {
+  const replacements = new Map()
+  function hide(value) {
+    if (!value) return
+    replacements.set(value, '[redacted]')
+    replacements.set(JSON.stringify(value).slice(1, -1), '[redacted]')
+  }
+  function hideOption(arg) {
+    const equals = arg.indexOf('=')
+    if (equals < 0) return
+    const value = arg.slice(equals + 1)
+    // Do not replace every digit in the log for an option such as --level=1.
+    replacements.set(arg, arg.slice(0, equals + 1) + '[redacted]')
+    if (value.length >= 4 || /token|secret|password|passwd|key|auth/i.test(arg.slice(0, equals)))
+      hide(value)
+  }
+  for (const arg of options.extraArgs || []) hideOption(arg)
+  for (const [key, value] of Object.entries(options.environment || {})) {
+    if (/token|secret|password|passwd|api[_-]?key|credential|auth/i.test(key)) hide(value)
+  }
+  for (const arg of customArgs) {
+    if (arg.startsWith('-')) hideOption(arg)
+    else hide(arg)
+  }
+  function addPath(p, label) {
+    replacements.set(p, label)
+    replacements.set(encodeURI(p), label)
+    if (p.includes('\\')) {
+      replacements.set(JSON.stringify(p).slice(1, -1), label)
+      const unix = p.replaceAll('\\', '/')
+      replacements.set(unix, label)
+      replacements.set(encodeURI(unix), label)
+    }
+  }
   for (const [p, label] of [
     ...[folder].flat().map((p) => [p, '${workspaceFolder}']),
     [os.homedir(), '${HOME}'],
     [os.tmpdir(), '${tmp}'],
   ]) {
     if (!p || p === path.parse(p).root) continue
-    paths.push([path.resolve(p), label])
+    addPath(path.resolve(p), label)
     try {
-      paths.push([fs.realpathSync(p), label])
+      addPath(fs.realpathSync(p), label)
     } catch {}
   }
-  for (const [p, label] of paths.sort((a, b) => b[0].length - a[0].length)) {
-    result = result.replaceAll(p, label).replaceAll(encodeURI(p), label)
+  const entries = [...replacements].sort((a, b) => b[0].length - a[0].length)
+  return (text) => {
+    let result = String(text)
+    for (const [value, label] of entries) result = result.replaceAll(value, label)
+    return result
+      .replace(/(https?:\/\/)[^/\s@]+@/gi, '$1[redacted]@')
+      .replace(/(\bBearer[ \t]+)[^\s"',]+/gi, '$1[redacted]')
+      .replace(
+        /(\b(?:token|access[_-]?token|api[_-]?key|password|passwd|secret|client[_-]?secret)["']?[ \t]*[:=][ \t]*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s&"',}]+)/gi,
+        '$1[redacted]',
+      )
   }
-  return result
 }
-module.exports = { inside, confined, requireFile, requireOutput, checkTree, redact }
+function redact(text, folder) {
+  return createRedactor(folder)(text)
+}
+module.exports = { inside, confined, requireFile, requireOutput, checkTree, redact, createRedactor }

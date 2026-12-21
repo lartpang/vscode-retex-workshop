@@ -243,7 +243,81 @@ test('达到交叉编译轮次限制后保留旧 PDF', async (t) => {
 })
 
 const { nativeArgs, nativeResult, nativeEnv } = require('../src/native')
-const { probe } = require('../src/runtime')
+test('Native shell policy is explicit even when TeX defaults differ', () => {
+  const target = layout('/project/main.tex')
+  for (const [shellEscape, flag] of [
+    ['disabled', '-no-shell-escape'],
+    ['restricted', '-shell-restricted'],
+    ['enabled', '-shell-escape'],
+    ['invalid', '-no-shell-escape'],
+  ]) {
+    const args = nativeArgs(target, { engine: 'native-pdflatex', shellEscape }, {})
+    assert.deepEqual(
+      args.filter((a) => a.includes('shell')),
+      [flag],
+    )
+  }
+})
+test('Lua flags apply only to LuaLaTeX rules, including project mode', () => {
+  const target = layout('/project/main.tex')
+  for (const engine of ['native-lualatex', 'native-latexmk']) {
+    const args = nativeArgs(target, { engine, shellEscape: 'enabled', safer: true }, {})
+    assert(args.includes('-shell-escape'))
+    assert(args.includes('push @extra_lualatex_options, qw(--nosocket --safer);'))
+    const allowed = nativeArgs(target, { engine, socket: true }, {})
+    assert(allowed.includes('push @extra_lualatex_options, qw(--socket);'))
+  }
+  for (const engine of ['native-xelatex', 'native-pdflatex'])
+    assert(!nativeArgs(target, { engine, safer: true }, {}).some((a) => /socket|safer/.test(a)))
+})
+const { probe, requireProgram } = require('../src/runtime')
+test('SyncTeX resolves a canonical workspace path but still rejects external sources', async (t) => {
+  const { dir, file } = fixture(t)
+  const alias = path.join(dir, 'alias')
+  fs.symlinkSync(path.join(dir, 'acm'), alias)
+  const root = file('acm/main.tex')
+  const outside = file('other.tex')
+  const executable = file('synctex')
+  fs.chmodSync(executable, 0o700)
+  const target = layout(path.join(alias, 'main.tex'), { synctexExecutable: executable })
+  const locate = (input) => {
+    const output = 'Input:' + fs.realpathSync(input) + '\nLine:3'
+    fs.writeFileSync(executable, '#!/usr/bin/env node\nconsole.log(' + JSON.stringify(output) + ')')
+    return require('../src/core').sync(target, { page: 1, x: 0, y: 0 })
+  }
+  assert.deepEqual(await locate(root), { file: target.root, line: 3 })
+  await assert.rejects(locate(outside), /workspace/)
+})
+test('Checks and builds use absolute PATH entries and preserve executable aliases', async (t) => {
+  const { dir, file } = fixture(t)
+  const root = file('paper.tex', 'test')
+  const local = file('local-tool', '#!/bin/sh\nexit 0\n')
+  fs.chmodSync(local, 0o700)
+  const options = { environment: { PATH: ['.', 'bin', '', dir, ''].join(path.delimiter) } }
+  assert.equal(env(options).PATH, dir)
+  assert.equal(requireProgram('local-tool', env(options)), local)
+  const alias = path.join(dir, 'alias')
+  fs.symlinkSync(local, alias)
+  assert.equal(requireProgram('alias', env(options)), alias)
+  assert.throws(() => requireProgram(root, env(options)))
+  assert.throws(() => requireProgram('../local-tool', env(options)))
+  options.environment.PATH = '.::bin'
+  assert(
+    env(options)
+      .PATH.split(path.delimiter)
+      .every((p) => path.isAbsolute(p)),
+  )
+  assert(!(await probe('retex', 'local-tool', options.environment)).ok)
+  await assert.rejects(
+    compile(
+      layout(root),
+      { ...options, executable: 'local-tool' },
+      new AbortController().signal,
+      () => {},
+    ),
+    /PATH/,
+  )
+})
 test('适配层只查本机工具，未安装时不创建任何文件或回退到内置引擎', async (t) => {
   const { dir, file } = fixture(t)
   const root = file('main.tex')
@@ -317,7 +391,92 @@ test('原生 XeTeX 使用 XDV 页数与实际 PDF 字节，拒绝引擎错配、
 })
 
 const { authorize } = require('../src/rc')
-const { requireOutput, redact } = require('../src/safety')
+const { requireOutput, redact, createRedactor } = require('../src/safety')
+test('Command display hides argument values and credentials without corrupting unrelated numbers', () => {
+  const clean = createRedactor(
+    undefined,
+    { extraArgs: ['--level=1', '--custom=hidden value'], environment: { API_KEY: 'sample-value' } },
+    ['--password', 'private value', '--some-flag=custom-value'],
+  )
+  assert.equal(clean('page 12 --level=1'), 'page 12 --level=[redacted]')
+  const text = [
+    '--custom=hidden value',
+    'echo: sample-value private value custom-value',
+    'https://user:sample-pass@example.invalid/?access_token=sample-query',
+    'Authorization: Bearer sample-bearer',
+    '{"api_key":"sample-json"}',
+  ].join('\n')
+  assert.doesNotMatch(clean(text), /sample-|hidden value|private value|custom-value/)
+  assert.match(clean(text), /example\.invalid/)
+})
+test('Build logs and diagnostics mask echoed options and paths split across stderr chunks', async (t) => {
+  const { dir, file } = fixture(t)
+  const root = file('main.tex')
+  const executable = file(
+    'mock',
+    [
+      '#!/usr/bin/env node',
+      'const value = process.argv.find(a => a.startsWith("--sample=")).slice(9)',
+      'if (value !== "private value") process.exit(2)',
+      'const cwd = process.cwd()',
+      'process.stderr.write(cwd.slice(0, 4))',
+      'setTimeout(() => {',
+      '  process.stderr.write(cwd.slice(4) + "/split.tex " + value)',
+      '  console.log(JSON.stringify({type:"diagnostic",file:cwd+"/main.tex",severity:"error",',
+      '    message:value,help:[cwd,process.env.TEST_TOKEN]}))',
+      '  console.log(JSON.stringify({type:"finished",status:"failed",errors:1}))',
+      '}, 25)',
+    ].join('\n'),
+  )
+  fs.chmodSync(executable, 0o700)
+  const events = []
+  const result = await compile(
+    layout(root),
+    {
+      executable,
+      extraArgs: ['--sample=private value'],
+      environment: { TEST_TOKEN: 'sample-credential' },
+    },
+    new AbortController().signal,
+    (e) => events.push(e),
+  )
+  assert(!result.ok)
+  assert.equal(result.diagnostics[0].file, path.join(fs.realpathSync(dir), 'main.tex'))
+  const log = fs.readFileSync(result.log, 'utf8')
+  for (const text of [log, JSON.stringify(events), result.message]) {
+    assert(!text.includes(dir) && !text.includes(fs.realpathSync(dir)))
+    assert.doesNotMatch(text, /private value|sample-credential/)
+    assert.match(text, /\[redacted\]/)
+  }
+  assert.match(log, /\$\{workspaceFolder\}\/split\.tex/)
+  assert(events.some((e) => e.message?.includes('/split.tex')))
+})
+test('latexindent reads validated YAML paths with delimiters in the intended order', (t) => {
+  const { dir, file } = fixture(t)
+  const folder = path.join(dir, 'one,two+three')
+  fs.mkdirSync(folder)
+  const doc = file('one,two+three/doc.tex')
+  file('one,two+three/latexindent.yaml', 'first')
+  file('one,two+three/other.yml', 'second')
+  const temp = fs.mkdtempSync(path.join(dir, 'private-'))
+  const args = formatterArgs(doc, folder, { yamlFiles: ['latexindent.yaml', 'other.yml'] }, {}, temp)
+  const files = args
+    .find((a) => a.startsWith('-l='))
+    .slice(3)
+    .split(',')
+  assert.deepEqual(
+    files.map((p) => fs.readFileSync(p, 'utf8')),
+    ['first', 'second'],
+  )
+  for (const p of files) {
+    assert.equal(path.dirname(p), temp)
+    assert.equal(fs.statSync(p).mode & 0o777, 0o600)
+  }
+  assert.throws(() => formatterArgs(doc, folder, {}, {}, folder), /temporary directory/)
+  const outside = file('outside.yaml')
+  fs.symlinkSync(outside, path.join(folder, 'link.yaml'))
+  assert.throws(() => formatterArgs(doc, folder, { yamlFiles: ['link.yaml'] }, {}, temp), /workspace/)
+})
 const { prepare } = require('../src/core')
 test('原生脚本按真实文件版本授权，自动保存不弹窗也不执行新脚本', async (t) => {
   const { dir, file } = fixture(t)

@@ -2,9 +2,10 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const os = require('node:os')
-const { requireFile } = require('./safety')
+const { requireFile, createRedactor } = require('./safety')
 const { execFile } = require('node:child_process')
 const { env, expand } = require('./config')
+const { requireProgram } = require('./runtime')
 
 function yamlFiles(file, folder, custom = []) {
   const vars = { workspaceFolder: folder, fileDirname: path.dirname(file), rootDir: folder }
@@ -28,7 +29,15 @@ function formatterArgs(file, folder, o, editor, cruft, range) {
   const args = ['-c=' + cruft]
   if (o.settings === 'defaults') args.push('-d')
   else if (o.settings !== 'user') {
-    const files = yamlFiles(file, folder, o.yamlFiles)
+    // latexindent splits commas, expands '+' and appends .yaml to other
+    // suffixes. Use unambiguous names inside this invocation's private dir.
+    const files = yamlFiles(file, folder, o.yamlFiles).map((source, i) => {
+      if (!/[,+\r\n]/.test(source) && source.endsWith('.yaml')) return source
+      if (/[,+\r\n]/.test(cruft)) throw Error('Use a temporary directory without commas or plus signs.')
+      const copy = path.join(cruft, 'settings-' + i + '.yaml')
+      fs.writeFileSync(copy, fs.readFileSync(source), { flag: 'wx', mode: 0o600 })
+      return copy
+    })
     if (files.length) args.push('-l=' + files.join(','))
   }
   const yaml = []
@@ -49,7 +58,7 @@ function formatterArgs(file, folder, o, editor, cruft, range) {
         arg,
       )
     )
-      throw Error('Invalid or conflicting latexindent argument: ' + arg)
+      throw Error('Invalid or conflicting latexindent argument.')
     args.push(arg)
   }
   // For structural changes use native line isolation. Plain indentation can use
@@ -66,13 +75,16 @@ async function runFormatter({ file, folder, text, options: o, editor, range, sig
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'retex-indent-'))
   try {
     const args = formatterArgs(file, folder, o, editor, dir, range)
+    const childEnv = env()
+    const program = requireProgram(o.executable || 'latexindent', childEnv)
+    const clean = createRedactor(folder, o)
     const result = await new Promise((resolve, reject) => {
       const child = execFile(
-        o.executable || 'latexindent',
+        program,
         args,
         {
           cwd: path.dirname(file),
-          env: env(),
+          env: childEnv,
           encoding: 'utf8',
           signal,
           timeout: o.timeoutMs ?? 15000,
@@ -84,7 +96,9 @@ async function runFormatter({ file, folder, text, options: o, editor, range, sig
               return reject(Error('Cannot find latexindent. Check retex.format.executable.'))
             if (err.killed && !signal?.aborted)
               return reject(Error('latexindent timed out or was terminated.'))
-            return reject(Error((stderr || err.message).slice(0, 700)))
+            return reject(
+              Error(clean(stderr || 'latexindent failed. Check its settings.').slice(0, 700)),
+            )
           }
           if (!out.trim() || out.includes('\u0000'))
             return reject(Error('latexindent did not return a valid document.'))
@@ -100,7 +114,7 @@ async function runFormatter({ file, folder, text, options: o, editor, range, sig
     const failure = log.match(
       /^.*(?:FATAL|ERROR:|YAML.*(?:parse error|not valid)|yaml file not found:).*$/im,
     )
-    if (failure) throw Error(failure[0].trim())
+    if (failure) throw Error(clean(failure[0].trim()))
     const eol = text.includes('\r\n') ? '\r\n' : '\n'
     const output = result.replace(/\r\n?/g, '\n').replace(/\n/g, eol)
     if (!range) return output

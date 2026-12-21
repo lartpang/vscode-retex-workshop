@@ -27,7 +27,7 @@ function setup(register, getOptions, output) {
       base = env()
     const native = nativeEnv({}, o, base)
     const checks = await Promise.all([
-      probe('retex', o.executable, base),
+      probe('retex', o.executable, { ...base, PATH: env(o).PATH }),
       probe('latexmk', o['native.latexmkPath'], native),
       ...['pdflatex', 'xelatex', 'lualatex', 'kpsewhich'].map((x) => probe(x, x, native)),
       probe('synctex', o.synctexExecutable || 'synctex', base),
@@ -103,8 +103,8 @@ function setup(register, getOptions, output) {
     const o = options()
     const native = isNative(o.engine)
     const check = native
-      ? await probe('latexmk', o['native.latexmkPath'], env())
-      : await probe('retex', o.executable, env())
+      ? await probe('latexmk', o['native.latexmkPath'], nativeEnv({}, o, env()))
+      : await probe('retex', o.executable, { ...env(), PATH: env(o).PATH })
     if (!check.ok)
       notify(
         check.tool + ' unavailable · ' + check.error,

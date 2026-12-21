@@ -1,6 +1,7 @@
 const v = require('vscode')
 const { runFormatter, yamlFiles, changes } = require('./formatter')
 const path = require('node:path')
+const { redact } = require('./safety')
 
 function installFormatting(context, register, output) {
   const running = new Map()
@@ -59,8 +60,9 @@ function installFormatting(context, register, output) {
         : []
     } catch (e) {
       if (control.signal.aborted) return []
-      output.appendLine('latexindent · ' + e.message)
-      throw Error('latexindent · ' + e.message)
+      const message = redact(e.message, folder)
+      output.appendLine('latexindent · ' + message)
+      throw Error('latexindent · ' + message)
     } finally {
       listener?.dispose()
       if (running.get(file) === control) running.delete(file)

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.2
+
+- Install one universal VSIX on Windows, macOS and Linux. The extension uses the ReTeX or TeX Live tools installed on your system.
+- Look up Windows executables by name and ignore relative or empty PATH entries when running tools.
+- Apply the selected shell escape policy to native builds and the socket and safer settings to native LuaLaTeX.
+- Mask sensitive command arguments and local paths in build logs, diagnostics and notifications.
+- Fix formatting with commas or plus signs in YAML paths and reverse SyncTeX navigation in workspaces opened through a directory alias.
+- Add a separate Marketplace publishing workflow that verifies and reuses the GitHub Release package.
+
 ## 0.5.1
 
 - Use English for all 28 commands, 66 settings, status bar controls, PDF preview controls and extension messages in every VS Code display language.

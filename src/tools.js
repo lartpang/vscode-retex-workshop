@@ -4,6 +4,8 @@ const { execFile } = require('node:child_process')
 const { promisify } = require('node:util')
 const { env, formats } = require('./config')
 const { prepare } = require('./core')
+const { requireProgram } = require('./runtime')
+const { createRedactor, redact } = require('./safety')
 function installTools({ extensionId, register, getOptions, targetFor, output, run }) {
   require('./html-options').installHtml(v, register, run, getOptions, targetFor)
   register('settings', () =>
@@ -16,7 +18,7 @@ function installTools({ extensionId, register, getOptions, targetFor, output, ru
       title: 'ReTeX · Custom Command',
       prompt:
         'Enter a JSON array of arguments. Press Enter to run without standard build options. This can overwrite files. Working directory: ' +
-        target.cwd,
+        redact(target.cwd, target.workspaceFolder),
       value: JSON.stringify(options.terminalArgs),
       validateInput(value) {
         try {
@@ -28,7 +30,7 @@ function installTools({ extensionId, register, getOptions, targetFor, output, ru
       },
     })
     if (!input) return
-    return tool(JSON.parse(input), target)
+    return tool(JSON.parse(input), target, { custom: true })
   })
   register('inspect', () => {
     const t = targetFor(),
@@ -38,7 +40,7 @@ function installTools({ extensionId, register, getOptions, targetFor, output, ru
       root: t.root,
       mode: o.engine,
       executable,
-      args,
+      args: args.map(createRedactor(t.workspaceFolder, o)),
       pdf: t.pdf,
       log: t.log,
       formatter: o['format.executable'],
@@ -57,34 +59,39 @@ function installTools({ extensionId, register, getOptions, targetFor, output, ru
     if (format) return run(undefined, { format })
   })
   for (const task of ['check', 'profile']) register(task, () => run(undefined, { task }))
-  async function tool(args, t, formatter = false) {
+  async function tool(args, t, { formatter, custom } = {}) {
     const o = getOptions(t)
     const exe = formatter ? o['format.executable'] : o.executable
+    const childEnv = formatter ? env() : env(o)
+    const program = requireProgram(exe, childEnv)
+    const clean = createRedactor(o.workspaceFolder, o, custom ? args : [])
+    const title = custom ? 'Custom Command' : clean(args.join(' '))
     return v.window.withProgress(
       {
         location: v.ProgressLocation.Notification,
-        title: 'ReTeX · ' + args.join(' '),
+        title: 'ReTeX · ' + title,
         cancellable: true,
       },
       async (_, token) => {
         const controller = new AbortController()
         const listener = token.onCancellationRequested(() => controller.abort())
         output.show(true)
-        output.appendLine([exe, ...args].join(' '))
+        output.appendLine(custom ? title : clean([exe, ...args].join(' ')))
         try {
-          const { stdout, stderr } = await promisify(execFile)(exe, args, {
+          const { stdout, stderr } = await promisify(execFile)(program, args, {
             cwd: t.cwd,
-            env: formatter ? env() : env(o),
+            env: childEnv,
             signal: controller.signal,
             timeout: o.timeoutMs,
             maxBuffer: 16 * 1024 * 1024,
           })
-          output.appendLine(stdout + stderr)
-          return stdout
+          output.appendLine(clean(stdout + stderr))
+          return clean(stdout)
         } catch (e) {
           if (controller.signal.aborted) return
-          output.appendLine(e.stdout || '')
-          throw e
+          output.appendLine(clean((e.stdout || '') + (e.stderr || '')))
+          // execFile's error message includes the complete command line.
+          throw Error('Tool execution failed (' + (e.code || e.signal || 'unknown') + '). See Output.')
         } finally {
           listener.dispose()
         }
@@ -134,7 +141,7 @@ function installTools({ extensionId, register, getOptions, targetFor, output, ru
       args.push(value)
     }
     if (args[0] === 'check') args.push(t.pdf)
-    return tool(args, t, item === formatterLabel)
+    return tool(args, t, { formatter: item === formatterLabel })
   })
 }
 module.exports = { installTools }

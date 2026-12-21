@@ -1,5 +1,6 @@
 'use strict'
 const path = require('node:path')
+const { safePath } = require('./runtime')
 const manifest = require('../package.json')
 const properties = Object.assign({}, ...manifest.contributes.configuration.map((g) => g.properties))
 const formats = properties['retex.export.format'].enum
@@ -99,6 +100,15 @@ function env(options = {}) {
     PATH: [process.env.PATH, ...extra].filter(Boolean).join(path.delimiter),
     ...options.environment,
   }
+  if (process.platform === 'win32') {
+    for (const key of Object.keys(result)) {
+      if (key !== 'PATH' && key.toUpperCase() === 'PATH') {
+        result.PATH = result[key]
+        delete result[key]
+      }
+    }
+  }
+  result.PATH = safePath(result.PATH)
   if (process.env.PERL5LIB) {
     const perl = process.env.PERL5LIB.split(path.delimiter).filter((p) => path.isAbsolute(p))
     if (perl.length) result.PERL5LIB = perl.join(path.delimiter)
@@ -165,7 +175,7 @@ function argsFor(t, o, { watch = false, format, task } = {}) {
         arg,
       )
     )
-      throw Error('Unsupported extra argument: ' + arg + '. Use the corresponding setting instead.')
+      throw Error('Unsupported extra argument. Use the corresponding setting instead.')
     args.push(arg)
   }
   args.push('-output-directory=' + path.relative(t.cwd, t.work), './' + path.basename(t.root))

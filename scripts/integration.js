@@ -42,7 +42,7 @@ if (process.argv.includes('--installed')) {
       '--user-data-dir=' + path.join(profile, 'data'),
       '--extensions-dir=' + path.join(profile, 'extensions'),
       '--install-extension',
-      path.resolve('retex-workshop-darwin-arm64.vsix'),
+      path.resolve('retex-workshop.vsix'),
     ],
     io,
   )

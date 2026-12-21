@@ -2,6 +2,7 @@ const vscode = require('vscode')
 const fs = require('node:fs')
 const path = require('node:path')
 const { sync } = require('./core')
+const { requireOutput, redact } = require('./safety')
 
 function createPreview(context, target, output, onClose) {
   const local = (part) => vscode.Uri.joinPath(context.extensionUri, part)
@@ -22,7 +23,7 @@ function createPreview(context, target, output, onClose) {
   async function update(location) {
     if (location) focus = location
     if (!ready) return
-    require('./safety').requireOutput(target.workspaceFolder, target.pdf)
+    requireOutput(target.workspaceFolder, target.pdf)
     const stat = fs.statSync(target.pdf)
     const version = stat.mtimeMs
     let data
@@ -62,7 +63,7 @@ function createPreview(context, target, output, onClose) {
       }
     } catch (e) {
       output.appendLine(String(e))
-      vscode.window.showWarningMessage('ReTeX · ' + e.message)
+      vscode.window.showWarningMessage('ReTeX · ' + redact(e.message, target.workspaceFolder))
     }
   })
   const uri = (part) => web.asWebviewUri(local(part)).toString()

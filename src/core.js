@@ -5,7 +5,7 @@ const { spawn, execFile } = require('node:child_process')
 const { promisify } = require('node:util')
 const { createInterface } = require('node:readline')
 
-const { inside, confined, requireFile, requireOutput, checkTree, redact } = require('./safety')
+const { inside, confined, requireFile, requireOutput, checkTree, createRedactor } = require('./safety')
 function source(file) {
   return fs.readFileSync(file, 'utf8').replace(/(?<!\\)%.*$/gm, '')
 }
@@ -49,14 +49,20 @@ function findRoot(file, folder) {
 const { publishHtml } = require('./publish')
 const { isNative, nativeArgs, nativeEnv, nativeResult } = require('./native')
 const { env, argsFor } = require('./config')
+const { requireProgram } = require('./runtime')
 const { parseTranscript, indexSources } = require('./compat')
 function layout(root, o = {}) {
   const cwd = path.dirname(root)
   const stem = o.jobName || path.parse(root).name
   const base = o.outputDirectory || 'build/retex'
-  if (!stem || /[/\\\0\r\n]/.test(stem) || /^\.{1,2}$/.test(stem))
+  if (
+    !stem ||
+    /[/\\\0\r\n]/.test(stem) ||
+    /^\.{1,2}$/.test(stem) ||
+    (process.platform === 'win32' && stem.includes(':'))
+  )
     throw Error('The job name must be a file name without a path.')
-  if (path.isAbsolute(base) || base.split(/[\\/]/).includes('..') || path.resolve(cwd, base) === cwd)
+  if (path.parse(base).root || base.split(/[\\/]/).includes('..') || path.resolve(cwd, base) === cwd)
     throw Error('Choose an output folder inside the root document directory.')
   const dir = path.resolve(cwd, base, stem)
   if (o.engine && !require('./config').properties['retex.engine'].enum.includes(o.engine))
@@ -177,6 +183,8 @@ async function execute(target, o, signal, onEvent, mode) {
   signal.throwIfAborted()
   ensureDirectory(cwd, work)
   checkTree(work)
+  const childEnv = native ? nativeEnv(t, o, env()) : env(o)
+  const program = requireProgram(executable, childEnv)
   for (const [name, text] of mode.imports || []) {
     const file = path.resolve(work, name)
     ensureDirectory(cwd, path.dirname(file))
@@ -188,7 +196,20 @@ async function execute(target, o, signal, onEvent, mode) {
     const content = '\\ExplSyntaxOn\n\\ctex_set:nn { option } { fontset = fandol }\n\\ExplSyntaxOff\n'
     if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== content) atomicWrite(file, content)
   }
-  const command = [executable, ...args].map((s) => (/\s/.test(s) ? JSON.stringify(s) : s)).join(' ')
+  const clean = createRedactor(t.workspaceFolder, o)
+  // Preserve the original file for editor navigation, but never use the
+  // unfiltered diagnostic as a log event.
+  function diagnostic(d) {
+    const item = { ...d, message: clean(d.message) }
+    if (d.help) item.help = [d.help].flat().map(clean)
+    if (d.origin) item.origin = clean(d.origin)
+    diagnostics.push(item)
+    onEvent({ ...item, type: 'diagnostic', file: d.file && clean(d.file) })
+  }
+  const command = [executable, ...args]
+    .map(clean)
+    .map((s) => (/\s/.test(s) ? JSON.stringify(s) : s))
+    .join(' ')
   onEvent({ type: 'log', message: command })
   const compat = o.engine && o.engine !== 'auto'
   let result,
@@ -205,9 +226,9 @@ async function execute(target, o, signal, onEvent, mode) {
   if (rc) args[args.indexOf('-r') + 1] = rc.file
   let child
   try {
-    child = spawn(executable, args, {
+    child = spawn(program, args, {
       cwd,
-      env: native ? nativeEnv(t, o, env()) : env(o),
+      env: childEnv,
       detached: group,
       signal: group ? undefined : signal,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -242,24 +263,24 @@ async function execute(target, o, signal, onEvent, mode) {
     requireOutput(t.workspaceFolder, log)
     requireOutput(t.workspaceFolder, work)
     checkTree(work)
-    atomicWrite(log, redact(transcript, t.workspaceFolder))
+    atomicWrite(log, clean(transcript))
     if (timeout) throw Error('Build timed out. Check retex.timeoutMs.')
     if (compat) {
       const parsed = native
         ? nativeResult(t, o, transcript, code, Date.now() - started)
         : parseTranscript(transcript, code, o.engine, Date.now() - started)
       result = parsed.result
-      diagnostics = parsed.diagnostics
-      for (const d of diagnostics) onEvent({ type: 'diagnostic', ...d })
+      for (const d of parsed.diagnostics) diagnostic(d)
     }
     const draft = mode.task === 'check'
     const success = code === 0 && result && !result.errors && (result.status === 'ok' || draft)
     const built = { ...t, draft, result, diagnostics, profile, ok: !!success }
     if (!success) {
-      built.message =
+      built.message = clean(
         diagnostics.find((d) => d.severity === 'error')?.message ||
-        report.at(-1)?.slice(0, 300) ||
-        'ReTeX could not finish typesetting.'
+          report.at(-1) ||
+          'ReTeX could not finish typesetting.',
+      ).slice(0, 300)
       return built
     }
     if (mode.task) return built
@@ -301,9 +322,10 @@ async function execute(target, o, signal, onEvent, mode) {
     if (!mode.deferPublish) publishFiles({ ...built, symbols }, o)
     return { ...built, symbols }
   }
-  child.stderr.setEncoding('utf8').on('data', (data) => {
-    report.push(data.trimEnd())
-    onEvent({ type: 'log', message: data.trimEnd() })
+  const errors = createInterface({ input: child.stderr, crlfDelay: Infinity })
+  errors.on('line', (line) => {
+    report.push(line)
+    onEvent({ type: 'log', message: clean(line) })
   })
   const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })
   lines.on('line', (line) => {
@@ -331,7 +353,8 @@ async function execute(target, o, signal, onEvent, mode) {
         arm()
       }
       if (event.type === 'profile') profile = event
-      if (event.type === 'diagnostic') diagnostics.push(event)
+      if (event.type === 'diagnostic') return diagnostic(event)
+      if (event.type === 'log') return onEvent({ type: 'log', message: clean(event.message) })
       onEvent(event)
       if (event.type === 'finished') {
         result = event
@@ -358,7 +381,9 @@ async function execute(target, o, signal, onEvent, mode) {
     signal.throwIfAborted()
     if (mode.watch)
       throw Error(
-        timeout ? 'Incremental build timed out.' : 'ReTeX watch stopped: ' + report.at(-1).slice(0, 300),
+        timeout
+          ? 'Incremental build timed out.'
+          : 'ReTeX watch stopped: ' + clean(report.at(-1)).slice(0, 300),
       )
     return finish(code)
   } finally {
@@ -366,6 +391,7 @@ async function execute(target, o, signal, onEvent, mode) {
     if (group) signal.removeEventListener('abort', stop)
     rc?.dispose()
     lines.close()
+    errors.close()
   }
 }
 async function sync(target, position) {
@@ -377,15 +403,25 @@ async function sync(target, position) {
   const args = position.file
     ? ['view', '-i', position.line + ':1:' + path.relative(cwd, position.file), '-o', pdf]
     : ['edit', '-o', [position.page, position.x, position.y, pdf].join(':')]
-  const { stdout } = await promisify(execFile)(target.synctexExecutable || 'synctex', args, {
+  const childEnv = env()
+  const program = requireProgram(target.synctexExecutable || 'synctex', childEnv)
+  const { stdout } = await promisify(execFile)(program, args, {
     cwd,
-    env: env(),
+    env: childEnv,
     timeout: 5000,
   })
   const read = (key) => stdout.match(new RegExp('^' + key + ':(.+)$', 'm'))?.[1]
   if (position.file && read('Page')) return { page: +read('Page'), x: +read('x'), y: +read('y') }
-  if (!position.file && read('Input'))
-    return { file: requireFile(folder, path.resolve(cwd, read('Input'))), line: +read('Line') }
+  if (!position.file && read('Input')) {
+    let file = path.resolve(cwd, read('Input'))
+    // SyncTeX may return the canonical macOS path for an aliased workspace.
+    // Map only the real workspace prefix, then run the normal file checks.
+    if (!inside(folder, file)) {
+      const real = fs.realpathSync(folder)
+      if (inside(real, file)) file = path.join(folder, path.relative(real, file))
+    }
+    return { file: requireFile(folder, file), line: +read('Line') }
+  }
   throw Error('No SyncTeX record here. Try a nearby line of text.')
 }
 

@@ -1,7 +1,7 @@
 const v = require('vscode')
 const path = require('node:path')
 const fs = require('node:fs')
-const { confined } = require('./safety')
+const { confined, createRedactor } = require('./safety')
 
 function location(target, item) {
   const file = path.resolve(target.cwd, item.file)
@@ -127,6 +127,7 @@ function installLanguage(context, lookup) {
 
 function publish(collection, target, options) {
   const grouped = new Map()
+  const clean = createRedactor(target.workspaceFolder, options)
   for (const d of target.diagnostics) {
     if (
       (d.severity !== 'error' &&
@@ -143,7 +144,9 @@ function publish(collection, target, options) {
     const line = local && d.line ? d.line - 1 : 0
     const start = local && d.column ? d.column - 1 : 0
     const range = new v.Range(line, start, line, Math.max(start + 1, ((local && d.end_column) || 2) - 1))
-    const message = [local ? '' : original, d.message, ...(d.help || [])].filter(Boolean).join('\n')
+    const message = clean(
+      [local ? '' : path.basename(original), d.message, ...(d.help || [])].filter(Boolean).join('\n'),
+    )
     const diagnostic = new v.Diagnostic(
       range,
       message,
@@ -153,7 +156,7 @@ function publish(collection, target, options) {
           ? v.DiagnosticSeverity.Warning
           : v.DiagnosticSeverity.Hint,
     )
-    diagnostic.source = 'retex' + (d.origin ? ' · ' + d.origin : '')
+    diagnostic.source = 'retex' + (d.origin ? ' · ' + clean(d.origin) : '')
     if (!grouped.has(file)) grouped.set(file, [])
     grouped.get(file).push(diagnostic)
   }

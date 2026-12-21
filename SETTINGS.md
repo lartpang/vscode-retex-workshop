@@ -1,4 +1,4 @@
-# ReTeX Workshop 0.5.1 Settings Reference
+# ReTeX Workshop 0.5.2 Settings Reference
 
 Run **ReTeX: Settings** to edit these options. User settings apply to this machine. Workspace settings can override defaults for a project.
 
@@ -6,7 +6,7 @@ Run **ReTeX: Settings** to edit these options. User settings apply to this machi
 
 | Setting | Default | Scope | Description |
 | --- | --- | --- | --- |
-| `retex.executable` | `""` | User | Absolute path to the installed ReTeX executable. Leave empty to search PATH. The extension never downloads or installs the engine. |
+| `retex.executable` | `""` | User | Command name or absolute path to the installed ReTeX executable. Leave empty to search PATH. All tools ignore empty and relative PATH entries. |
 | `retex.engine` | `"auto"` | Workspace or user | Select a ReTeX mode or a native engine managed by latexmk. Native modes require a local TeX distribution. Options: `auto`, `lualatex`, `pdflatex`, `native-latexmk`, `native-pdflatex`, `native-xelatex`, `native-lualatex`. |
 | `retex.rootFile` | `""` | Workspace or user | Root document relative to the workspace folder, such as paper/main.tex. Leave empty to follow % !TeX root or find the nearest root document. |
 | `retex.outputDirectory` | `"build/retex"` | Workspace or user | Build directory relative to the root document. Each job gets a subdirectory. Absolute paths and parent directory segments (..) are not allowed. |
@@ -44,10 +44,10 @@ Run **ReTeX: Settings** to edit these options. User settings apply to this machi
 | `retex.cacheDirectory` | `""` | User | ReTeX cache directory (RETEX_CACHE). Leave empty for the default location. |
 | `retex.repository` | `""` | User | TeX Live package mirror for ReTeX (RETEX_REPOSITORY). |
 | `retex.environment` | `{}` | User | Additional environment variables for ReTeX. Supports ${workspaceFolder}, ${rootDir} and ${jobName}. |
-| `retex.shellEscape` | `"disabled"` | User | Control whether TeX documents can run system commands. Enable only for trusted documents in User Settings. Options: `disabled`, `restricted`, `enabled`. |
-| `retex.socket` | `false` | User | Allow Lua code in documents to open network sockets. Available in User Settings only. |
-| `retex.safer` | `false` | User | Pass -safer to restrict file access and process creation from Lua. |
-| `retex.extraArgs` | `[]` | User | Extra ReTeX arguments, one per item. Omit input, output, protocol and watch options managed by the extension. |
+| `retex.shellEscape` | `"disabled"` | User | Control whether TeX documents can run system commands. Native builds explicitly request the selected policy. Enable only for trusted documents. Options: `disabled`, `restricted`, `enabled`. |
+| `retex.socket` | `false` | User | Allow the Lua socket library in ReTeX and native LuaLaTeX. Disabling this does not block network access by external programs. User Settings only. |
+| `retex.safer` | `false` | User | Request safer mode for ReTeX and native LuaLaTeX to restrict file access and process creation from Lua. |
+| `retex.extraArgs` | `[]` | User | Extra ReTeX arguments, one per item. Values are masked in the build command display. Avoid secrets in command lines. Omit input, output, protocol and watch options managed by the extension. |
 | `retex.terminalArgs` | `["--help"]` | User | Arguments for Run Custom ReTeX Command, one per item. Supports ${rootFile}, ${rootDir}, ${workspaceFolder} and ${jobName}. Review the arguments before running the command. |
 
 ## Preview and Diagnostics

@@ -29,5 +29,5 @@ fs.writeFileSync(
 )
 const env = require('../src/config').env()
 const run = (...params) => execFileSync(cli, [...args, ...params], { env, stdio: 'inherit' })
-run('--install-extension', path.resolve('retex-workshop-darwin-arm64.vsix'))
+run('--install-extension', path.resolve('retex-workshop.vsix'))
 run('--new-window', '--skip-welcome', '--skip-release-notes', path.dirname(file), file)

@@ -20,7 +20,7 @@ concurrency:
 
 env:
   TAG: ${{ inputs.tag || github.ref_name }}
-  VSIX: retex-workshop-darwin-arm64.vsix
+  VSIX: retex-workshop.vsix
 
 jobs:
   build:
@@ -78,7 +78,7 @@ jobs:
               assert pkg['name'] == identity.get('Id') == 'retex-workshop'
               assert pkg['publisher'] == identity.get('Publisher') == 'lartpang'
               assert pkg['version'] == identity.get('Version') == os.environ['TAG'][1:]
-              assert identity.get('TargetPlatform') == 'darwin-arm64'
+              assert identity.get('TargetPlatform') is None
               assert archive.read('extension/LICENSE.txt') == pathlib.Path('LICENSE').read_bytes()
               assert archive.read('extension/vendor/pdfjs-LICENSE')
               for src in pathlib.Path('src').glob('*.js'):
@@ -94,8 +94,26 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  publish:
+  platform:
     needs: build
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: node --test test/platform.test.js
+
+  publish:
+    needs: [build, platform]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -128,7 +146,7 @@ jobs:
           cat >> notes.md <<EOF
           ## Installation
 
-          Requires **macOS on Apple Silicon** and **VS Code 1.100.0 or later**.
+          Universal VSIX for **VS Code Desktop 1.100.0 or later** on Windows, macOS and Linux. Install the tools for your platform separately.
 
           1. Download **$VSIX** and run **Extensions: Install from VSIX…** in VS Code.
           2. Run **ReTeX: Check Installation**. The extension uses locally installed tools and never installs an engine for you.

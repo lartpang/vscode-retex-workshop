@@ -22,7 +22,15 @@ function nativeArgs(t, o, mode) {
   args.push('-interaction=nonstopmode', '-file-line-error', '-view=none', '-pvc-')
   if (o.haltOnError) args.push('-halt-on-error')
   if (o.shellEscape === 'enabled') args.push('-shell-escape')
-  else if (o.shellEscape !== 'restricted') args.push('-no-shell-escape')
+  else if (o.shellEscape === 'restricted') args.push('-shell-restricted')
+  else args.push('-no-shell-escape')
+  if (o.engine === 'native-lualatex' || o.engine === 'native-latexmk') {
+    // latexmk forwards ordinary options to every engine. Limit Lua switches
+    // to its LuaLaTeX rules, including a project-selected $pdf_mode.
+    const socket = o.socket === true ? '--socket' : '--nosocket'
+    const flags = o.safer ? socket + ' --safer' : socket
+    args.push('-e', 'push @extra_lualatex_options, qw(' + flags + ');')
+  }
   if (o.synctex !== false && !mode.task) args.push('-synctex=1')
   if (o.recorder !== false || o.symbols !== false) args.push('-recorder')
   if (o.jobName) args.push('-jobname=' + t.stem)
@@ -34,7 +42,7 @@ function nativeArgs(t, o, mode) {
       !fs.existsSync(path.join(t.work, t.stem + '.synctex.gz')))
   )
     args.push('-g')
-  const work = path.relative(t.cwd, t.work)
+  const work = path.relative(t.cwd, t.work).split(path.sep).join('/')
   return [...args, '-outdir=' + work, '-auxdir=' + work, './' + path.basename(t.root)]
 }
 function nativeEnv(t, o, base) {
@@ -45,7 +53,10 @@ function nativeEnv(t, o, base) {
   if (t.fonts) inputs.unshift(t.fonts)
   if (inputs.length) result.TEXINPUTS = [...inputs, result.TEXINPUTS || ''].join(path.delimiter)
   const exe = o['native.latexmkPath']
-  if (exe && path.isAbsolute(exe)) result.PATH = path.dirname(exe) + path.delimiter + result.PATH
+  if (exe && path.isAbsolute(exe)) {
+    const dir = path.dirname(exe)
+    if (!dir.includes(path.delimiter)) result.PATH = dir + path.delimiter + result.PATH
+  }
   return result
 }
 function nativeResult(t, o, transcript, code, elapsed) {

@@ -5,7 +5,7 @@ const path = require('node:path')
 const { inside, findRoot, layout, compile, sync } = require('./core')
 const { isNative } = require('./native')
 const { authorize } = require('./rc')
-const { requireFile, requireOutput, redact } = require('./safety')
+const { requireFile, requireOutput, redact, createRedactor } = require('./safety')
 const { settings } = require('./config')
 const { createPreview } = require('./preview')
 const { installLanguage, location, publish } = require('./language')
@@ -21,14 +21,14 @@ function countLabel(value, unit, plural = unit + 's') {
 
 function activate(context) {
   const channel = v.window.createOutputChannel('ReTeX Workshop')
+  const clean = (value) =>
+    redact(
+      value,
+      v.workspace.workspaceFolders?.map((f) => f.uri.fsPath),
+    )
   const output = {
     appendLine(value) {
-      channel.appendLine(
-        redact(
-          value,
-          v.workspace.workspaceFolders?.map((f) => f.uri.fsPath),
-        ),
-      )
+      channel.appendLine(clean(value))
     },
     show(preserve) {
       channel.show(preserve)
@@ -51,7 +51,7 @@ function activate(context) {
   const flag = (key, state) => v.commands.executeCommand('setContext', 'retex.' + key, state)
   function status(text, tooltip) {
     bar.text = text
-    bar.tooltip = tooltip
+    bar.tooltip = clean(tooltip)
     bar.command = active || watcher ? 'retex.cancel' : 'retex.build'
     if (
       active ||
@@ -151,7 +151,7 @@ function activate(context) {
   }
   function fail(e) {
     output.appendLine(String(e))
-    v.window.showErrorMessage('ReTeX · ' + e.message, 'Show Output').then((a) => {
+    v.window.showErrorMessage('ReTeX · ' + clean(e.message), 'Show Output').then((a) => {
       if (a) output.show(true)
     })
   }
@@ -189,7 +189,7 @@ function activate(context) {
     }
     if (b.exported) {
       output.appendLine(b.exported)
-      v.window.showInformationMessage('Exported ' + b.exported, 'Reveal File').then((a) => {
+      v.window.showInformationMessage('Exported ' + clean(b.exported), 'Reveal File').then((a) => {
         if (a) v.commands.executeCommand('revealFileInOS', v.Uri.file(b.exported))
       })
     }
@@ -288,6 +288,7 @@ function activate(context) {
     status('$(sync~spin) ReTeX · ' + title, 'Click to stop the build')
     output.appendLine('\n▶ ' + title)
     let lastProgress = 0
+    const cleanEvent = createRedactor(o.workspaceFolder, o)
     function events(event) {
       if (disposed) return
       if (
@@ -304,7 +305,7 @@ function activate(context) {
       if (event.type === 'log') output.appendLine(event.message)
       if (event.type === 'diagnostic' && (event.severity === 'error' || o.verbose))
         output.appendLine([event.file, event.line, event.message].join(': '))
-      if (o.verbose && event.type === 'pass') output.appendLine(JSON.stringify(event))
+      if (o.verbose && event.type === 'pass') output.appendLine(cleanEvent(JSON.stringify(event)))
     }
     try {
       const plan = project(
@@ -415,7 +416,7 @@ function activate(context) {
           return await fn(...args)
         } catch (e) {
           fail(e)
-          return { ok: false, message: e.message }
+          return { ok: false, message: clean(e.message) }
         }
       }),
     )

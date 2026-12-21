@@ -16,11 +16,13 @@
 
 ## Install and build
 
-The current VSIX requires **Apple Silicon and VS Code 1.100.0+**. Extension menus and messages use English in every VS Code display language. Run **Extensions: Install from VSIX…** and select the downloaded `.vsix`. The extension never installs tools for you.
+Use **VS Code Desktop 1.100.0+** on Windows, macOS or Linux. The same [universal VSIX](https://github.com/lartpang/vscode-retex-workshop/releases/latest/download/retex-workshop.vsix) works across CPU architectures. Run **Extensions: Install from VSIX…** and select `retex-workshop.vsix`. The Marketplace extension ID is `lartpang.retex-workshop`.
+
+Install the tools for your platform separately. Choose ReTeX or a native TeX Live engine, then run **ReTeX: Check Installation**. On Windows, use the tool's `.exe` file. The extension runs local processes and requires a trusted workspace.
 
 ### ReTeX without a system-wide install
 
-1. [Download the official Apple Silicon binary](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-aarch64-macos.tar.gz). Extract the archive and keep the `retex` executable in a folder of your choice.
+1. Choose a compatible build from the [ReTeX releases](https://gitlab.com/severin-lemaignan/retex/-/releases). Extract the archive and keep the executable in a folder of your choice.
 2. Open a trusted project. Run **ReTeX: Select Executable** to set `retex.executable`, then run **ReTeX: Check Installation**. You can leave `PATH` unchanged.
 
 ReTeX can use packages and fonts from an existing TeX Live installation. **The extension runs ReTeX offline by default.** Without TeX Live, place a compatible [package bundle](https://severin-lemaignan.gitlab.io/retex/retex-manual-3.html#subsection.2.6) (`retex-NAME-YEAR.tar.xz`) beside `retex`, or turn off `retex.offline` in **User Settings** to let the engine download missing packages.
@@ -29,7 +31,7 @@ If you use Rust, you can also run `cargo install retex`. See the [installation g
 
 ## From draft to submission
 
-Open a `.tex` file in your workspace. Click the **engine name in the status bar** to cycle through modes, or run **ReTeX: Select Engine** to pick any of the seven directly. VS Code remembers your choice for the project. Switching stops any active build or Watch session. Click **▶** or press **⌘⌥B** to rebuild with the new engine.
+Open a `.tex` file in your workspace. Click the **engine name in the status bar** to cycle through modes, or run **ReTeX: Select Engine** to pick any of the seven directly. VS Code remembers your choice for the project. Switching stops any active build or Watch session. Click **▶** or press **Ctrl+Alt+B** (**⌘⌥B** on macOS) to rebuild.
 
 For a journal that requires pdfLaTeX, try **ReTeX · Auto** while writing, **ReTeX · pdfLaTeX** to preview the template, then **Native · pdfLaTeX** for the submission PDF. **Compatibility mode can change math spacing, line breaks and pagination.** Check the final PDF with the engine the publisher specifies.
 
@@ -45,7 +47,7 @@ For a journal that requires pdfLaTeX, try **ReTeX · Auto** while writing, **ReT
 
 Native modes require [TeX Live](https://tug.org/texlive/) with `latexmk` and the selected engine. They work without ReTeX.
 
-Press **⌘⌥V** to preview the PDF and **⌘⌥J** to find the current line. Double-click the PDF to return to the source.
+Press **Ctrl+Alt+V** to preview the PDF and **Ctrl+Alt+J** to find the current line (**⌘⌥V** and **⌘⌥J** on macOS). Double-click the PDF to return to the source.
 
 > **Comparing builds?** Save a copy of the first PDF before rebuilding. Modes keep separate auxiliary files but share the final PDF path (`build/retex/main/main.pdf` by default for `main.tex`).
 
@@ -66,3 +68,7 @@ Set `retex.engineCycle` to at least two distinct modes, or the status bar cycles
 Only approve a project’s `latexmkrc` if you trust its Perl code. For HTML, run **ReTeX: HTML Presets** to choose a single page or split by chapter or section.
 
 [All settings and commands](SETTINGS.md)
+
+## Privacy
+
+The extension runs tools locally and has no built-in telemetry. External tools and approved scripts have their own file and network access. Review logs, SyncTeX files and exports before sharing them. They can contain source text and local paths.

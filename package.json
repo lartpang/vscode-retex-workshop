@@ -4,13 +4,23 @@
   "icon": "assets/logo.png",
   "description": "Build LaTeX projects with ReTeX or native TeX Live, preview PDFs with SyncTeX, format with latexindent, and export HTML.",
   "publisher": "lartpang",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "engines": {
     "vscode": "^1.100.0"
   },
   "categories": [
     "Programming Languages",
     "Other"
+  ],
+  "keywords": [
+    "latex",
+    "tex",
+    "retex",
+    "latexmk",
+    "synctex",
+    "bibtex",
+    "latexindent",
+    "pdf"
   ],
   "main": "./src/extension.js",
   "activationEvents": [
@@ -40,9 +50,10 @@
   ],
   "scripts": {
     "assets": "node scripts/assets.js",
-    "test": "node --test test/core.test.js",
+    "test": "node --test test/core.test.js test/platform.test.js",
     "test:vscode": "node scripts/integration.js",
-    "package": "npm run assets && vsce package --no-dependencies --target darwin-arm64 --out retex-workshop-darwin-arm64.vsix",
+    "package": "npm run assets && vsce package --no-dependencies --out retex-workshop.vsix",
+    "publish:marketplace": "vsce publish --packagePath retex-workshop.vsix",
     "test:vsix": "node scripts/integration.js --installed",
     "format": "prettier --write src/*.js scripts/*.js test/*.js media/* package.json",
     "test:papers": "node scripts/integration.js --installed --papers"
@@ -302,7 +313,7 @@
             "type": "string",
             "scope": "machine",
             "default": "",
-            "description": "Absolute path to the installed ReTeX executable. Leave empty to search PATH. The extension never downloads or installs the engine."
+            "description": "Command name or absolute path to the installed ReTeX executable. Leave empty to search PATH. All tools ignore empty and relative PATH entries."
           },
           "retex.engine": {
             "type": "string",
@@ -537,7 +548,7 @@
             "type": "string",
             "default": "disabled",
             "scope": "machine",
-            "description": "Control whether TeX documents can run system commands. Enable only for trusted documents in User Settings.",
+            "description": "Control whether TeX documents can run system commands. Native builds explicitly request the selected policy. Enable only for trusted documents.",
             "enum": [
               "disabled",
               "restricted",
@@ -548,19 +559,19 @@
             "type": "boolean",
             "default": false,
             "scope": "machine",
-            "description": "Allow Lua code in documents to open network sockets. Available in User Settings only."
+            "description": "Allow the Lua socket library in ReTeX and native LuaLaTeX. Disabling this does not block network access by external programs. User Settings only."
           },
           "retex.safer": {
             "type": "boolean",
             "default": false,
             "scope": "machine",
-            "description": "Pass -safer to restrict file access and process creation from Lua."
+            "description": "Request safer mode for ReTeX and native LuaLaTeX to restrict file access and process creation from Lua."
           },
           "retex.extraArgs": {
             "type": "array",
             "default": [],
             "scope": "machine",
-            "description": "Extra ReTeX arguments, one per item. Omit input, output, protocol and watch options managed by the extension.",
+            "description": "Extra ReTeX arguments, one per item. Values are masked in the build command display. Avoid secrets in command lines. Omit input, output, protocol and watch options managed by the extension.",
             "items": {
               "type": "string"
             }
