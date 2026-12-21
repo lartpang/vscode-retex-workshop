@@ -1,6 +1,12 @@
 # Local configuration, hidden directories, credentials and editor state
 .*
 !/.gitignore
+!/.github/
+/.github/*
+!/.github/workflows/
+/.github/workflows/*
+!/.github/workflows/*.yml
+!/.github/workflows/*.yaml
 *.code-workspace
 *.local
 *.local.*

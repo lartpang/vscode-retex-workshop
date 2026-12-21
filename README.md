@@ -197,3 +197,17 @@ node scripts/open.js
 ReTeX Workshop is source-available under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). The license includes restrictions on Anthropic and related parties. See the [license project](https://github.com/the-shop/mitnc) for background.
 
 Third-party components retain their original licenses. The packaged PDF.js viewer and worker are distributed under Apache-2.0. See [NOTICE.md](NOTICE.md).
+
+## 发布到 GitHub Releases
+
+维护者先更新 `package.json`、`package-lock.json` 和 `CHANGELOG.md`，运行 `node scripts/reference.js` 更新设置文档，再将这些变更提交并推送到 `main`。确认当前提交和版本号正确后执行以下命令。
+
+~~~sh
+version=$(node -p "require('./package.json').version")
+git tag -a "v$version" -m "ReTeX Workshop $version"
+git push origin "refs/tags/v$version"
+~~~
+
+[Publish VSIX](https://github.com/lartpang/vscode-retex-workshop/actions/workflows/release.yml) 只接受指向 `main` 历史中提交的正式版本标签 `vX.Y.Z`。工作流在 macOS 上运行单元测试，打包并检查 darwin-arm64 VSIX，再由独立任务创建 GitHub Release，附上插件和 `SHA256SUMS.txt`。在同一目录下载两个文件后，可用 `shasum -a 256 -c SHA256SUMS.txt` 检查文件完整性。
+
+如需补发已有标签，在 Actions 中选择 **Publish VSIX → Run workflow**，选择 `main` 并填写标签名。工作流从该标签构建，不移动标签，也不覆盖已有 Release。发布只使用 GitHub 为当前任务提供的令牌。真实引擎与 VS Code 集成测试仍在本机单独运行。此流程不发布到 VS Code Marketplace。
