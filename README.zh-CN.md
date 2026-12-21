@@ -27,23 +27,41 @@ ReTeX 可以复用本机 TeX Live 的宏包和字体。**插件默认以离线�
 
 已安装 Rust 的用户也可以运行 `cargo install retex`。如果 macOS 阻止启动，或需要其他平台的版本，请参阅[官方安装指南](https://severin-lemaignan.gitlab.io/retex/retex-manual-3.html#section.2)。
 
-### 编译
+## 从写作到投稿
 
-点击状态栏的引擎名称切换模式。原生模式只需安装包含 `latexmk` 和所选引擎的 [TeX Live](https://tug.org/texlive/)，无需安装 ReTeX。
+在工作区打开 `.tex` 文件，点击**状态栏的引擎名称**依次切换模式，或运行 **ReTeX: Select Engine** 直接选择七种模式中的任意一种。VS Code 会为当前项目记住选择。切换时会停止正在进行的编译和监听，点击 **▶** 或按 **⌘⌥B** 即可用新引擎重新编译。
 
-在 `.tex` 编辑器右上角点击 **▶** 或按 **⌘⌥B** 编译。按 **⌘⌥V** 打开 PDF 预览，按 **⌘⌥J** 定位当前行。双击 PDF 正文返回源码。
+如果期刊要求使用 pdfLaTeX，日常写作可用 **ReTeX · Auto**，预览模板时切到 **ReTeX · pdfLaTeX**，投稿前再用 **Native · pdfLaTeX** 生成最终 PDF。**兼容模式下的数学公式间距、换行和分页都可能有差异。** 请用期刊指定的引擎编译并检查最终版。
+
+| 使用场景 | 状态栏显示 | `retex.engine` |
+| --- | --- | --- |
+| 日常写作，自动选择引擎，可开启 **ReTeX: Watch** 增量监听 | ReTeX · Auto | `auto` |
+| 预览 pdfLaTeX 模板（实验性兼容模式） | ReTeX · pdfLaTeX | `pdflatex` |
+| 预览 LuaLaTeX 模板 | ReTeX · LuaLaTeX | `lualatex` |
+| 生成期刊要求的 pdfLaTeX 投稿稿件 | Native · pdfLaTeX | `native-pdflatex` |
+| 模板指定 XeLaTeX 时直接使用 | Native · XeLaTeX | `native-xelatex` |
+| 用原生 LuaLaTeX 复核模板排版 | Native · LuaLaTeX | `native-lualatex` |
+| 沿用已授权的项目 `latexmkrc` 中的 `$pdf_mode`，默认使用 pdfLaTeX | Native · latexmk | `native-latexmk` |
+
+原生模式只需安装包含 `latexmk` 和所选引擎的 [TeX Live](https://tug.org/texlive/)，无需安装 ReTeX。
+
+按 **⌘⌥V** 打开 PDF 预览，按 **⌘⌥J** 定位当前行。双击 PDF 正文返回源码。
+
+> **对比排版时，请在重新编译前另存第一份 PDF。** 各模式的辅助文件分开保存，最终 PDF 共用同一路径。主文件为 `main.tex` 时默认输出到 `build/retex/main/main.pdf`。
 
 ## 配置
 
-运行 **ReTeX: Settings** 配置工具路径。要在 ReTeX Auto 和原生 XeLaTeX 之间切换，并将 `latexindent` 设为默认格式化工具，可在 `.vscode/settings.json` 中加入以下配置。
+运行 **ReTeX: Settings** 配置工具路径。在 `.vscode/settings.json` 中加入以下配置，即可让状态栏仅按上述 pdfLaTeX 投稿流程切换三种模式，并将 `latexindent` 设为默认格式化工具。
 
 ```json
 {
   "retex.engine": "auto",
-  "retex.engineCycle": ["auto", "native-xelatex"],
+  "retex.engineCycle": ["auto", "pdflatex", "native-pdflatex"],
   "[latex]": { "editor.defaultFormatter": "lartpang.retex-workshop" }
 }
 ```
+
+`retex.engineCycle` 至少要包含两种不同模式，否则状态栏会循环切换全部七种模式。**ReTeX: Select Engine** 始终列出全部模式。
 
 项目中的 `latexmkrc` 可执行 Perl 代码，请仅在信任其内容时授权。导出网页时，运行 **ReTeX: HTML Presets**，可选择单页、按章或按节导出。
 

@@ -27,23 +27,41 @@ ReTeX can use packages and fonts from an existing TeX Live installation. **The e
 
 If you use Rust, you can also run `cargo install retex`. See the [installation guide](https://severin-lemaignan.gitlab.io/retex/retex-manual-3.html#section.2) for macOS launch restrictions and other platforms.
 
-### Build
+## From draft to submission
 
-Click the engine name in the status bar to switch modes. Native modes use [TeX Live](https://tug.org/texlive/) with `latexmk` and the selected engine, and work without ReTeX.
+Open a `.tex` file in your workspace. Click the **engine name in the status bar** to cycle through modes, or run **ReTeX: Select Engine** to pick any of the seven directly. VS Code remembers your choice for the project. Switching stops any active build or Watch session. Click **▶** or press **⌘⌥B** to rebuild with the new engine.
 
-Click **▶** in a `.tex` editor or press **⌘⌥B** to build. Press **⌘⌥V** to preview the PDF and **⌘⌥J** to find the current line. Double-click the PDF to return to the source.
+For a journal that requires pdfLaTeX, try **ReTeX · Auto** while writing, **ReTeX · pdfLaTeX** to preview the template, then **Native · pdfLaTeX** for the submission PDF. **Compatibility mode can change math spacing, line breaks and pagination.** Check the final PDF with the engine the publisher specifies.
+
+| When to use it | Status bar | `retex.engine` |
+| --- | --- | --- |
+| Draft with automatic engine selection and optional **ReTeX: Watch** | ReTeX · Auto | `auto` |
+| Preview a pdfLaTeX template (experimental) | ReTeX · pdfLaTeX | `pdflatex` |
+| Preview a LuaLaTeX template | ReTeX · LuaLaTeX | `lualatex` |
+| Produce the final PDF for a pdfLaTeX submission | Native · pdfLaTeX | `native-pdflatex` |
+| Use this directly when the template requires XeLaTeX | Native · XeLaTeX | `native-xelatex` |
+| Check a LuaLaTeX template with the native engine | Native · LuaLaTeX | `native-lualatex` |
+| Follow an approved project `latexmkrc` setting for `$pdf_mode` (defaults to pdfLaTeX) | Native · latexmk | `native-latexmk` |
+
+Native modes require [TeX Live](https://tug.org/texlive/) with `latexmk` and the selected engine. They work without ReTeX.
+
+Press **⌘⌥V** to preview the PDF and **⌘⌥J** to find the current line. Double-click the PDF to return to the source.
+
+> **Comparing builds?** Save a copy of the first PDF before rebuilding. Modes keep separate auxiliary files but share the final PDF path (`build/retex/main/main.pdf` by default for `main.tex`).
 
 ## Configure
 
-Run **ReTeX: Settings** to set tool paths. To switch between ReTeX Auto and native XeLaTeX and use `latexindent` as your formatter, add this to `.vscode/settings.json`.
+Run **ReTeX: Settings** to set tool paths. To cycle through just the three pdfLaTeX workflow steps above and use `latexindent` as your formatter, add this to `.vscode/settings.json`.
 
 ```json
 {
   "retex.engine": "auto",
-  "retex.engineCycle": ["auto", "native-xelatex"],
+  "retex.engineCycle": ["auto", "pdflatex", "native-pdflatex"],
   "[latex]": { "editor.defaultFormatter": "lartpang.retex-workshop" }
 }
 ```
+
+Set `retex.engineCycle` to at least two distinct modes, or the status bar cycles through all seven. **ReTeX: Select Engine** always lists every mode.
 
 Only approve a project’s `latexmkrc` if you trust its Perl code. For HTML, run **ReTeX: HTML Presets** to choose a single page or split by chapter or section.
 
