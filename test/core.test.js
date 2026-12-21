@@ -1,0 +1,481 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const os = require('node:os')
+const { inside, findRoot, useFandol, layout, compile } = require('../src/core')
+
+function fixture(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'retex 测试 '))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  fs.mkdirSync(path.join(dir, 'acm', 'sections'), { recursive: true })
+  function file(name, text = '') {
+    const f = path.join(dir, name)
+    fs.writeFileSync(f, text)
+    return f
+  }
+  return { dir, file }
+}
+test('章节按最近的主文档解析，并尊重带引号的 root 声明', (t) => {
+  const { dir, file } = fixture(t)
+  const outer = file('main.tex', '\\documentclass{ctexart}')
+  const inner = file('acm/main.tex', '\\documentclass{article}')
+  const sub = file('acm/sections/01.tex', '% \\documentclass{article}')
+  assert.equal(findRoot(sub, dir), inner)
+  assert.equal(findRoot(file('acm/sections/01.tex', '% !TeX root = "../../main.tex"'), dir), outer)
+  assert.equal(findRoot(file('refs.bib'), dir), outer)
+  assert(!inside(dir, dir + '-other'))
+})
+test('拒绝循环或越界 root，多个入口时提示指定主文档', (t) => {
+  const { dir, file } = fixture(t)
+  const a = file('a.tex', '% !TeX root = b.tex')
+  file('b.tex', '% !TeX root = a.tex')
+  assert.throws(() => findRoot(a, dir), /循环/)
+  assert.throws(() => findRoot(file('a.tex', '% !TeX root = ../main.tex'), dir), /工作区/)
+  file('b.tex', '\\documentclass{article}')
+  file('c.tex', '\\documentclass{article}')
+  assert.throws(() => findRoot(file('chapter.tex'), dir), /多个/)
+})
+test('自动字体策略只针对未指定字体的 macOS CTeX', () => {
+  const text = '\\documentclass[UTF8]{ctexart}'
+  assert(useFandol(text, 'auto', 'darwin'))
+  assert(!useFandol(text, 'auto', 'linux'))
+  assert(!useFandol(text, 'document', 'darwin'))
+  assert(!useFandol(text.replace('UTF8', 'fontset=mac'), 'auto', 'darwin'))
+  assert(!useFandol('\\documentclass{article}', 'auto', 'darwin'))
+})
+test('编译失败和主动取消不覆盖成功版本', async (t) => {
+  const { dir, file } = fixture(t)
+  const root = file('paper.tex', '\\documentclass{article}')
+  const target = layout(root)
+  fs.mkdirSync(target.dir, { recursive: true })
+  fs.writeFileSync(target.pdf, 'previous')
+  function runner(body, controller) {
+    const executable = file('mock', '#!/usr/bin/env node\n' + body)
+    fs.chmodSync(executable, 0o755)
+    return compile(target, { executable, offline: true }, controller.signal, () => {})
+  }
+  const bad = await runner(
+    'console.log(JSON.stringify({type:"finished",status:"failed",errors:1}))',
+    new AbortController(),
+  )
+  assert.equal(bad.ok, false)
+  const controller = new AbortController()
+  const pending = runner('setTimeout(()=>{},20000)', controller)
+  controller.abort()
+  await assert.rejects(pending, { name: 'AbortError' })
+  assert.equal(fs.readFileSync(target.pdf, 'utf8'), 'previous')
+  assert.equal(path.dirname(target.cwd), path.dirname(dir))
+})
+
+const { argsFor, formats, settings, env } = require('../src/config')
+const { parseTranscript, indexSources } = require('../src/compat')
+const { changes, formatterArgs, runFormatter } = require('../src/formatter')
+const { readerPage } = require('../src/html')
+test('兼容模式独立构建目录、受保护参数和导出设置', (t) => {
+  const { dir, file } = fixture(t)
+  const root = file('m.tex', '\\documentclass{article}')
+  const o = settings(
+    {
+      get: (k, d) =>
+        ({
+          engine: 'pdflatex',
+          jobName: 'example',
+          'export.bleed': '3mm',
+          outputDirectory: 'my build',
+          texInputs: ['$' + '{workspaceFolder}/style//'],
+        })[k] ?? d,
+    },
+    root,
+    dir,
+    '',
+  )
+  const target = layout(root, o)
+  const args = argsFor(target, o)
+  assert(target.work.endsWith('work-pdflatex'))
+  assert(args.includes('--compat=pdflatex') && args.includes('-jobname=example'))
+  assert(args.includes('--texinputs=' + dir + '/style//' + path.delimiter))
+  assert(!args.includes('--message-format=json'))
+  assert.equal(env(o).RETEX_OFFLINE, '1')
+  for (const f of formats)
+    assert(argsFor(target, { ...o, engine: 'auto' }, { format: f }).includes('-output-format=' + f))
+  assert(argsFor(target, o, { format: 'pdf-x4' }).includes('--bleed=3mm'))
+  assert.throws(() => argsFor(target, o, { watch: true }), /auto/)
+  assert.throws(() => argsFor(target, { ...o, extraArgs: ['-output-directory=..'] }))
+  assert.throws(() => layout(root, { outputDirectory: '../external' }))
+  assert.throws(() => layout(root, { jobName: '..' }))
+})
+test('兼容日志只报告最后一轮，支持路径空格和换行', () => {
+  const log =
+    'This is retex, first\n./main.tex:2: fail\nThis is retex, final\nOutput written on foo.pdf (3 pages, 45\n089 bytes).\n'
+  const parsed = parseTranscript(log, 0, 'pdflatex', 900)
+  assert.equal(parsed.result.passes, 2)
+  assert.equal(parsed.result.bytes, 45089)
+  assert.equal(parsed.diagnostics.length, 0)
+  const error = parseTranscript('./chap 2/中文.tex:34: Undefined control sequence.', 1, 'lualatex', 900)
+  assert.equal(error.diagnostics[0].line, 34)
+})
+test('兼容模式读取依赖与引用索引', (t) => {
+  const { dir, file } = fixture(t)
+  const root = file('main.tex', '\\bibliography{refs}')
+  const target = layout(root)
+  fs.mkdirSync(target.work, { recursive: true })
+  file('refs.bib', '@article{abc,\ntitle={Alpha},\n}')
+  file('acm/sections/ch.tex', '\\section{中文}\n\\label{sec:a}')
+  fs.writeFileSync(path.join(target.work, 'main.fls'), 'INPUT acm/sections/ch.tex\n')
+  const index = indexSources(target, dir)
+  assert.equal(index.places.length, 2)
+  assert.equal(index.bibliography[0].key, 'abc')
+})
+test('latexindent 禁止覆盖源码，限制文件大小，保护选区和 CRLF', async (t) => {
+  const { dir, file } = fixture(t)
+  const f = file('a.tex', 'original')
+  assert.throws(() => formatterArgs(f, dir, { extraArgs: ['-w'] }, {}, dir))
+  const exe = file('indent', '#!/usr/bin/env node\nprocess.stdin.pipe(process.stdout);')
+  fs.chmodSync(exe, 0o755)
+  const text = '你好\r\nnext\r\n'
+  const opts = {
+    file: f,
+    folder: dir,
+    options: { executable: exe },
+    text,
+    editor: {},
+    range: { first: 0, last: 0 },
+  }
+  assert.equal(await runFormatter(opts), text)
+  await assert.rejects(
+    runFormatter({ ...opts, text: 'a'.repeat(2048), options: { maxFileSizeKB: 1 } }),
+    /限制/,
+  )
+  assert.equal(fs.readFileSync(f, 'utf8'), 'original')
+  for (const [a, b] of [
+    ['\na', 'a'],
+    ['M\nABC\n', 'M\n  ABC\n'],
+    ['ab\r\n', 'ab\r\ncd\r\n'],
+    ['', 'test'],
+    ['好\n', ''],
+  ]) {
+    const e = changes(a, b)
+    assert.equal(a.slice(0, e.start) + e.text + a.slice(e.end), b)
+  }
+})
+test('HTML 锚点补齐保留原始文件并跳过重复编号', () => {
+  const fig = '<figure><figcaption>表 1: Example</figcaption></figure>'
+  const doc = '<a href="#tab:t">1</a>' + fig
+  const aux = '\\newlabel{tab:t}{{1}{4}{Caption}{table.caption.2}{}}'
+  assert.equal(readerPage(doc, aux).missing, 0)
+  assert.equal(readerPage(doc + fig, aux).missing, 1)
+})
+
+const { project, readAux, compileProject } = require('../src/external')
+const { htmlOptions } = require('../src/html-options')
+test('独立 HTML 参数、覆盖和非法输入', () => {
+  const o = {
+    'export.htmlSplit': 'chapter',
+    'export.htmlArgs': ['--html-split=section', '--html-assets=files', '--html-raster-above=2M'],
+  }
+  const custom = htmlOptions(o)
+  assert.equal(custom['export.htmlSplit'], 'section')
+  assert.equal(custom['export.htmlRasterAbove'], '2M')
+  assert.equal(o['export.htmlSplit'], 'chapter')
+  assert.equal(htmlOptions(o, ['--html-split=none'])['export.htmlSplit'], 'none')
+  for (const bad of ['--shell-escape', '--html-split=bad', '--html-assets=files --socket', false])
+    assert.throws(() => htmlOptions(o, [bad]))
+})
+test('交叉编译识别前言、递归引用、前缀和作业名冲突', (t) => {
+  const { dir, file } = fixture(t)
+  const a = file('a.tex', '\\input{pre}\n% \\externaldocument{fake}\n\\verb|\\externaldocument{fake}|\n')
+  file('pre.tex', '\\externaldocument[A-][nocite]{b}\n\\externaldocument[B-]{b}')
+  const b = file('b.tex', '\\externaldocument{a}')
+  file('fake.tex', '')
+  const o = { externalDocuments: true, workspaceFolder: dir }
+  const plan = project(layout(a), o, () => ({ ...o }))
+  assert.deepEqual(
+    plan.order.map((n) => n.target.root),
+    [b, a],
+  )
+  assert.deepEqual(
+    plan.main.links.map((l) => l.prefix),
+    ['A-', 'B-'],
+  )
+  assert.equal(plan.main.deps.size, 1)
+  assert.equal(project(layout(a), { ...o, externalDocuments: false }, () => o).order.length, 1)
+  const conflict = { ...o, jobName: 'one' }
+  assert.throws(() => project(layout(a, conflict), conflict, () => ({ ...conflict })), /输出路径相同/)
+})
+test('外部文档的 include 辅助文件会展开，忽略越界和重复导入', (t) => {
+  const { dir, file } = fixture(t)
+  file('acm/book.aux', '\\relax\n\\@input{sections/chap.aux}\n\\@input{../private.aux}\n')
+  file('acm/sections/chap.aux', '\\newlabel{chap}{{1}{1}}\n\\@input{book.aux}\n')
+  file('private.aux', 'secret')
+  const result = readAux({ work: path.join(dir, 'acm'), stem: 'book' })
+  assert.match(result, /newlabel/)
+  assert.doesNotMatch(result, /secret|@input/)
+})
+test('达到交叉编译轮次限制后保留旧 PDF', async (t) => {
+  const { dir, file } = fixture(t)
+  const a = file('a.tex', '\\externaldocument{b}')
+  file('b.tex', '\\externaldocument{a}')
+  const executable = file(
+    'fake',
+    '#!/bin/sh\nfor x in "$@"; do case "$x" in -output-directory=*) out="\${x#*=}";; ./*.tex) stem=$(basename "$x" .tex);; esac; done\nprintf pdf > "$out/$stem.pdf"\necho test > "$out/$stem.aux"\necho \'{"type":"finished","status":"ok","pages":1,"bytes":3}\'\n',
+  )
+  fs.chmodSync(executable, 0o700)
+  const o = {
+    externalDocuments: true,
+    externalRounds: 1,
+    workspaceFolder: dir,
+    executable,
+    synctex: false,
+  }
+  const target = layout(a)
+  fs.mkdirSync(target.dir, { recursive: true })
+  fs.writeFileSync(target.pdf, 'previous')
+  const plan = project(target, o, () => ({ ...o }))
+  await assert.rejects(
+    compileProject(plan, new AbortController().signal, () => {}, {}),
+    /仍有变化/,
+  )
+  assert.equal(fs.readFileSync(target.pdf, 'utf8'), 'previous')
+})
+
+const { nativeArgs, nativeResult, nativeEnv } = require('../src/native')
+const { probe } = require('../src/runtime')
+test('适配层只查本机工具，未安装时不创建任何文件或回退到内置引擎', async (t) => {
+  const { dir, file } = fixture(t)
+  const root = file('main.tex')
+  const o = settings({ get: (_, d) => d }, root, dir)
+  assert.equal(o.executable, 'retex')
+  const none = await probe('retex', 'retex', { PATH: dir })
+  assert.equal(none.ok, false)
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['acm', 'main.tex'])
+  const exe = file('retex', '#!/bin/sh\necho "unrelated tool"\n')
+  fs.chmodSync(exe, 0o755)
+  assert.equal((await probe('retex', 'retex', { PATH: dir })).ok, false)
+  fs.writeFileSync(exe, '#!/bin/sh\n[ "$1" = "--version" ] && echo "retex 2.11.0"\n')
+  const match = await probe('retex', 'retex', { PATH: dir })
+  assert.equal(match.path, exe)
+  assert.equal(match.version, 'retex 2.11.0')
+  const pkg = require('../package.json')
+  assert(!pkg.contributes.commands.some((c) => c.command === 'retex.install'))
+  assert(!pkg.files.includes('vendor/**') && !pkg.files.includes('vendor/retex'))
+})
+test('原生模式分别指定 TeX 引擎，遵循项目模式，禁用 ReTeX 专有参数', (t) => {
+  const { dir, file } = fixture(t)
+  const root = file('main.tex', '\\documentclass{ctexart}')
+  const { prepare } = require('../src/core')
+  for (const [engine, switchArg] of [
+    ['native-latexmk', '-e'],
+    ['native-pdflatex', '-pdf'],
+    ['native-xelatex', '-pdfxe'],
+    ['native-lualatex', '-pdflua'],
+  ]) {
+    const o = {
+      engine,
+      offline: true,
+      ctexFontset: 'auto',
+      readLatexmkrc: false,
+      'native.latexmkPath': '/custom/latexmk',
+    }
+    const target = layout(root, o)
+    const { args, executable, t: prepared } = prepare(target, o)
+    assert.equal(executable, '/custom/latexmk')
+    assert.equal(prepared.fonts, undefined)
+    assert(args.includes(switchArg) && args.includes('-no-shell-escape') && args.includes('-norc'))
+    assert(!args.some((a) => a.startsWith('--')))
+    assert(args.includes('-outdir=' + path.relative(dir, target.work)))
+    assert.throws(() => nativeArgs(target, o, { watch: true }), /auto/i)
+    const env = nativeEnv(
+      target,
+      { ...o, texInputs: ['styles//'] },
+      { PATH: '/bin', INDEXSTYLE: 'old:', TEXINPUTS: 'refs:' },
+    )
+    assert.equal(env.INDEXSTYLE, dir + ':old:')
+    assert.equal(env.TEXINPUTS, 'styles//:refs:')
+  }
+})
+test('原生 XeTeX 使用 XDV 页数与实际 PDF 字节，拒绝引擎错配、缺失或伪造的 PDF', (t) => {
+  const { dir, file } = fixture(t)
+  const target = { work: dir, stem: 'paper' }
+  const options = { engine: 'native-xelatex' }
+  file(
+    'paper.log',
+    'This is XeTeX, Version 1\nOutput written on "a long path/pa\nper.xdv" (42 pages, 580 bytes).\n',
+  )
+  const read = () => nativeResult(target, options, 'Latexmk: Nothing to do', 0, 35)
+  assert.throws(read, /PDF/)
+  file('paper.pdf', 'invalid')
+  assert.throws(read, /PDF/)
+  file('paper.pdf', '%PDF-1.5')
+  assert.equal(read().result.pages, 42)
+  assert.equal(read().result.bytes, 8)
+  assert.equal(read().result.passes, 0)
+  assert.throws(() => nativeResult(target, { engine: 'native-pdflatex' }, '', 0, 50), /不符/)
+})
+
+const { authorize } = require('../src/rc')
+const { requireOutput, redact } = require('../src/safety')
+const { prepare } = require('../src/core')
+test('原生脚本按真实文件版本授权，自动保存不弹窗也不执行新脚本', async (t) => {
+  const { dir, file } = fixture(t)
+  const root = file('main.tex', '\\documentclass{article}')
+  const rc = file('.latexmkrc', '$pdf_mode = 5;')
+  const options = () => ({ workspaceFolder: dir, engine: 'native-latexmk', readLatexmkrc: true })
+  const target = layout(root, options())
+  const state = {
+    get() {
+      return this.value || []
+    },
+    async update(_, v) {
+      this.value = v
+    },
+  }
+  const check = async (manual, ask) => {
+    const o = options()
+    await authorize(project(target, o, options), state, manual, ask, () => {})
+    return o
+  }
+  const denied = await check(false, assert.fail)
+  const args = prepare(target, denied).args
+  assert.equal(args[0], '-norc')
+  assert(!args.includes('-r'))
+  const once = await check(true, async () => 'once')
+  assert(prepare(target, once).args.includes(fs.realpathSync(rc)))
+  assert(!prepare(target, await check(false, assert.fail)).args.includes('-r'))
+  await check(true, async () => 'always')
+  const saved = await check(false, assert.fail)
+  assert(prepare(target, saved).args.includes('-r'))
+  fs.writeFileSync(rc, '$pdf_mode = 4;')
+  assert.throws(() => prepare(target, saved), /变化/)
+  assert(!prepare(target, await check(false, assert.fail)).args.includes('-r'))
+  await assert.rejects(
+    check(true, async () => 'cancel'),
+    /已取消/,
+  )
+})
+test('主文档、章节、索引及输出拒绝越界链接和损坏链接', async (t) => {
+  const { dir, file } = fixture(t),
+    outside = fixture(t)
+  const root = file('main.tex', '\\input{copy}')
+  const external = outside.file('outside.tex', '\\documentclass{article}\n\\label{secret}')
+  const ref = path.join(dir, 'copy.tex')
+  fs.symlinkSync(external, ref)
+  assert.throws(() => findRoot(ref, dir), /工作区/)
+  assert.throws(() => findRoot(file('chapter.tex', '% !TeX root = copy.tex'), dir), /工作区/)
+  const o = { workspaceFolder: dir, externalDocuments: true }
+  const target = layout(root, o)
+  assert.throws(() => project(target, o, () => o), /工作区/)
+  fs.mkdirSync(target.work, { recursive: true })
+  fs.writeFileSync(path.join(target.work, 'main.fls'), 'INPUT copy.tex\n')
+  assert.equal(indexSources(target, dir).places.length, 0)
+  fs.symlinkSync(path.join(outside.dir, 'missing.pdf'), target.pdf)
+  assert.throws(() => requireOutput(dir, target.pdf), /链接/)
+  fs.symlinkSync(outside.dir, path.join(dir, 'out'))
+  assert.throws(() => prepare(layout(root, { outputDirectory: 'out' }), o), /链接/)
+  fs.symlinkSync(external, path.join(target.work, 'main.aux'))
+  await assert.rejects(
+    compile(target, o, new AbortController().signal, () => {}),
+    /链接/,
+  )
+})
+test('项目设置不可覆盖机器级联网策略、镜像和程序，默认不传开发者凭据', (t) => {
+  const { dir, file } = fixture(t)
+  const fake = { repository: 'https://example.invalid', executable: 'project-bin', offline: false }
+  const o = settings(
+    { get: (k, d) => fake[k] ?? d, inspect: (k) => ({ workspaceValue: fake[k] }) },
+    file('main.tex'),
+    dir,
+  )
+  assert(o.offline)
+  assert.equal(o.repository, '')
+  assert.equal(o.executable, 'retex')
+  assert(argsFor(layout(o.workspaceFolder + '/main.tex'), o).includes('--offline'))
+  const key = 'RETEX_TEST_PRIVATE_ACCESS_TOKEN'
+  const before = process.env[key]
+  try {
+    process.env[key] = 'not-a-real-credential'
+    assert(!(key in env(o)))
+    assert.equal(env(o).RETEX_OFFLINE, '1')
+    assert(env(o).PATH)
+  } finally {
+    if (before === undefined) delete process.env[key]
+    else process.env[key] = before
+  }
+})
+test('不调度隐藏、宏定义、未知条件和结束标记之后的外部文档', () => {
+  const { dependencies } = require('../src/scan')
+  const references = dependencies(
+    [
+      '\\iffalse\\externaldocument{disabled}\\iftrue\\input{bad}\\fi\\else\\externaldocument{shown}\\fi',
+      '\\ifcustom\\externaldocument{maybe}\\else\\input{maybe2}\\fi',
+      '\\newcommand{\\foo}{\\externaldocument{hidden}}',
+      '\\iftrue\\externaldocument{active}\\else\\externaldocument{unused}\\fi',
+      '\\begin{verbatim}\\externaldocument{secret}\\end{verbatim}',
+      '\\end{document}\\externaldocument{past}',
+    ].join('\n'),
+  )
+  assert.deepEqual(
+    references.map((x) => x.value),
+    ['shown', 'active'],
+  )
+  assert.deepEqual(dependencies('\\endinput\\externaldocument{discard}'), [])
+})
+test('HTML 发布只复制成品与网页资源，不包含日志、外部链接、辅助文件或旧版本', (t) => {
+  const { dir, file } = fixture(t)
+  const item = { workspaceFolder: dir, dir, work: path.join(dir, 'acm'), stem: 'paper' }
+  const main = file('acm/paper.html', 'ok')
+  file('acm/paper-1.html')
+  file('acm/earlier.html')
+  file('acm/paper.aux')
+  file('acm/build.log')
+  fs.mkdirSync(path.join(item.work, 'paper_files'))
+  file('acm/paper_files/style.css')
+  file('acm/paper_files/secret.tex')
+  const { publishHtml } = require('../src/publish')
+  const out = path.dirname(publishHtml(item, main).exported)
+  assert.deepEqual(fs.readdirSync(out).sort(), ['paper-1.html', 'paper.html', 'paper_files'])
+  assert.deepEqual(fs.readdirSync(path.join(out, 'paper_files')), ['style.css'])
+  fs.symlinkSync(main, path.join(item.work, 'paper_files/link.png'))
+  assert.throws(() => publishHtml(item, main), /链接/)
+})
+test('日志脱敏覆盖工作区、用户目录、临时目录与 URL 编码路径', (t) => {
+  const { dir } = fixture(t)
+  const clean = redact([dir, encodeURI(dir), os.homedir(), os.tmpdir()].join(' '), dir)
+  for (const value of [dir, encodeURI(dir), os.homedir(), os.tmpdir()]) assert(!clean.includes(value))
+  assert.match(clean, /workspaceFolder/)
+})
+
+test('配置执行使用已审批的私有快照，原稿变更后不复用', async (t) => {
+  const { dir, file } = fixture(t)
+  const root = file('main.tex')
+  const rc = file('latexmkrc', '$pdf_mode = 5;')
+  const o = { workspaceFolder: dir, engine: 'native-latexmk', readLatexmkrc: true }
+  const target = layout(root, o)
+  await authorize(
+    { order: [{ target, options: o }] },
+    { get: () => [] },
+    true,
+    async () => 'once',
+    () => {},
+  )
+  const { snapshot } = require('../src/rc')
+  const copy = snapshot(target, o)
+  try {
+    assert.notEqual(rc, copy.file)
+    fs.writeFileSync(rc, '$pdf_mode = 4;')
+    assert.equal(fs.readFileSync(copy.file, 'utf8'), '$pdf_mode = 5;')
+    assert.throws(() => snapshot(target, o), /变化/)
+  } finally {
+    copy.dispose()
+  }
+  assert(!fs.existsSync(copy.file))
+})
+test('latexmk 版本检测同样禁用初始化文件', async (t) => {
+  const { file } = fixture(t)
+  const app = file(
+    'latexmk',
+    '#!/bin/sh\n[ "$1" = "-norc" ] && [ "$2" = "-v" ] && echo "Latexmk version test"\n',
+  )
+  fs.chmodSync(app, 0o700)
+  assert((await probe('latexmk', app, env())).ok)
+})

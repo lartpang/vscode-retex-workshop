@@ -1,0 +1,132 @@
+body {
+  padding: 0;
+  overflow: hidden;
+  user-select: none;
+}
+header {
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-bottom: 1px solid var(--vscode-panel-border);
+  font-variant-numeric: tabular-nums;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+  border: none;
+  background: transparent;
+  border-radius: 4px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0 6px;
+}
+button:not(#fit) {
+  font-size: 18px;
+}
+button {
+  cursor: pointer;
+}
+button:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+input {
+  width: 36px;
+  text-align: center;
+  appearance: textfield;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+}
+input::-webkit-inner-spin-button {
+  appearance: none;
+}
+small {
+  margin-left: 12px;
+  color: var(--vscode-descriptionForeground);
+}
+i {
+  border-left: 1px solid var(--vscode-panel-border);
+  height: 16px;
+  margin: 0 7px;
+}
+main {
+  height: calc(100vh - 39px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 12px;
+  outline: none;
+  background: var(--vscode-sideBar-background);
+  overflow-anchor: none;
+}
+section {
+  position: relative;
+  margin: 0 auto 12px;
+  background: white;
+  box-shadow: 0 1px 6px #0003;
+  cursor: crosshair;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+mark {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  height: 18px;
+  background: #fecb4580;
+  border-left: 3px solid #cc7e14;
+  pointer-events: none;
+  animation: fade 2.5s forwards;
+}
+@keyframes fade {
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (max-width: 430px) {
+  small {
+    display: none;
+  }
+}
+/* Text positioning adapted from PDF.js viewer (Mozilla Foundation, Apache-2.0). */
+.textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  user-select: text;
+  text-size-adjust: none;
+  --min-font-size: 1;
+}
+.textLayer :is(span, br) {
+  position: absolute;
+  white-space: pre;
+  color: transparent;
+  cursor: text;
+  transform-origin: 0 0;
+}
+.textLayer span:not(.markedContent) {
+  font-size: calc(var(--total-scale-factor) * var(--min-font-size) * var(--font-height, 0px));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size)));
+}
+.textLayer .markedContent {
+  display: contents;
+}
+.textLayer ::selection {
+  background: #428cff55;
+}
+section a {
+  position: absolute;
+  cursor: pointer;
+  border-radius: 2px;
+}
+section a:hover {
+  background: #4896ef3d;
+}

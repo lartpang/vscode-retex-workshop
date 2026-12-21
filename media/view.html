@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src $SOURCE; style-src $SOURCE 'unsafe-inline'; worker-src blob: $SOURCE; connect-src $SOURCE; img-src data: blob:;"
+    />
+    <link rel="stylesheet" href="$MEDIA/view.css" />
+    <title>ReTeX PDF</title>
+  </head>
+  <body data-vendor="$VENDOR">
+    <header>
+      <button id="prev" title="上一页" aria-label="上一页">‹</button>
+      <input id="num" type="number" min="1" aria-label="页码" value="1" />
+      <span id="total">/ …</span>
+      <button id="next" title="下一页" aria-label="下一页">›</button>
+      <i></i>
+      <button id="less" title="缩小" aria-label="缩小">−</button>
+      <button id="fit" title="适应宽度">适宽</button>
+      <button id="more" title="放大" aria-label="放大">+</button>
+      <small>双击定位源码</small>
+    </header>
+    <main tabindex="0" aria-label="文档预览">正在加载 PDF…</main>
+    <script type="module" src="$MEDIA/view.mjs"></script>
+  </body>
+</html>

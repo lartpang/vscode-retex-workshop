@@ -1,0 +1,900 @@
+{
+  "name": "retex-workshop",
+  "displayName": "ReTeX Workshop",
+  "description": "在 VS Code 中切换 ReTeX 与原生 TeX Live，支持跨文档编译、PDF 双向定位、latexindent 格式化和 HTML 导出。",
+  "publisher": "lartpang",
+  "version": "0.5.0",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Other"
+  ],
+  "main": "./src/extension.js",
+  "activationEvents": [
+    "onLanguage:latex",
+    "onLanguage:bibtex",
+    "onLanguage:tex",
+    "onTaskType:retex"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "files": [
+    "src/**",
+    "media/**",
+    "NOTICE.md",
+    "vendor/pdf.min.mjs",
+    "vendor/pdf.worker.min.mjs",
+    "vendor/pdfjs-LICENSE",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "assets": "node scripts/assets.js",
+    "test": "node --test test/core.test.js",
+    "test:vscode": "node scripts/integration.js",
+    "package": "npm run assets && vsce package --no-dependencies --target darwin-arm64 --out retex-workshop-darwin-arm64.vsix",
+    "test:vsix": "node scripts/integration.js --installed",
+    "format": "prettier --write src/*.js scripts/*.js test/*.js media/* package.json",
+    "test:papers": "node scripts/integration.js --installed --papers"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "4.1.1",
+    "pdfjs-dist": "5.7.284",
+    "prettier": "3.10.3"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "retex.build",
+        "category": "ReTeX",
+        "title": "编译论文 / Build",
+        "icon": "$(play)"
+      },
+      {
+        "command": "retex.cancel",
+        "category": "ReTeX",
+        "title": "停止编译或监听 / Stop",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "retex.preview",
+        "category": "ReTeX",
+        "title": "侧边预览 PDF / Preview",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "retex.sync",
+        "category": "ReTeX",
+        "title": "定位到 PDF / SyncTeX",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "retex.outline",
+        "category": "ReTeX",
+        "title": "跳转到论文章节 / Sections"
+      },
+      {
+        "command": "retex.log",
+        "category": "ReTeX",
+        "title": "查看编译日志 / Output"
+      },
+      {
+        "command": "retex.reveal",
+        "category": "ReTeX",
+        "title": "在文件管理器显示 PDF / Reveal PDF"
+      },
+      {
+        "command": "retex.settings",
+        "category": "ReTeX",
+        "title": "打开所有设置 / Settings",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "retex.engine",
+        "category": "ReTeX",
+        "title": "选择编译引擎 / Select Engine"
+      },
+      {
+        "command": "retex.inspect",
+        "category": "ReTeX",
+        "title": "查看当前编译配置 / Inspect Build"
+      },
+      {
+        "command": "retex.watch",
+        "category": "ReTeX",
+        "title": "开始增量编译 / Watch"
+      },
+      {
+        "command": "retex.export",
+        "category": "ReTeX",
+        "title": "选择导出格式 / Export"
+      },
+      {
+        "command": "retex.exportDefault",
+        "category": "ReTeX",
+        "title": "按设置导出 / Export Default"
+      },
+      {
+        "command": "retex.tools",
+        "category": "ReTeX",
+        "title": "引擎工具与宏包 / Tools"
+      },
+      {
+        "command": "retex.format",
+        "category": "ReTeX",
+        "title": "格式化文档或选区 / latexindent"
+      },
+      {
+        "command": "retex.formatSettings",
+        "category": "ReTeX",
+        "title": "打开格式化配置 / YAML"
+      },
+      {
+        "command": "retex.check",
+        "category": "ReTeX",
+        "title": "仅检查排版 / Draft"
+      },
+      {
+        "command": "retex.profile",
+        "category": "ReTeX",
+        "title": "分析编译耗时 / Profile"
+      },
+      {
+        "command": "retex.explain",
+        "category": "ReTeX",
+        "title": "解释光标处的命令 / Explain"
+      },
+      {
+        "command": "retex.terminal",
+        "category": "ReTeX",
+        "title": "运行自定义 retex 命令 / Terminal"
+      },
+      {
+        "command": "retex.cycleEngine",
+        "title": "切换编译模式 / Cycle Engine",
+        "category": "ReTeX"
+      },
+      {
+        "command": "retex.exportHtml",
+        "title": "导出 HTML / Export HTML",
+        "category": "ReTeX"
+      },
+      {
+        "command": "retex.htmlTemplate",
+        "title": "套用 HTML 导出模板 / HTML Presets",
+        "category": "ReTeX"
+      },
+      {
+        "command": "retex.htmlDocs",
+        "title": "打开 HTML 导出手册 / HTML Manual",
+        "category": "ReTeX"
+      },
+      {
+        "command": "retex.doctor",
+        "category": "ReTeX",
+        "title": "检测编译环境 / Check Installation"
+      },
+      {
+        "command": "retex.installGuide",
+        "category": "ReTeX",
+        "title": "查看手动安装说明 / Installation Guide"
+      },
+      {
+        "command": "retex.selectExecutable",
+        "category": "ReTeX",
+        "title": "选择 ReTeX 可执行文件 / Select Executable"
+      },
+      {
+        "command": "retex.revokeTrust",
+        "category": "ReTeX",
+        "title": "撤销当前工作区的 latexmkrc 授权 / Revoke Trust"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "retex.build",
+          "when": "resourceExtname =~ /\\.(tex|ltx)$/i && !retex.busy",
+          "group": "navigation@1"
+        },
+        {
+          "command": "retex.cancel",
+          "when": "resourceExtname =~ /\\.(tex|ltx)$/i && (retex.busy || retex.watching)",
+          "group": "navigation@1"
+        },
+        {
+          "command": "retex.preview",
+          "when": "resourceExtname =~ /\\.(tex|ltx)$/i",
+          "group": "navigation@2"
+        },
+        {
+          "command": "retex.sync",
+          "when": "resourceExtname =~ /\\.(tex|ltx)$/i",
+          "group": "navigation@3"
+        },
+        {
+          "command": "retex.engine",
+          "when": "resourceExtname =~ /\\.(tex|ltx)$/i",
+          "group": "retex@0"
+        },
+        {
+          "command": "retex.watch",
+          "when": "resourceExtname =~ /\\.(tex|ltx)$/i",
+          "group": "retex@1"
+        },
+        {
+          "command": "retex.format",
+          "when": "resourceExtname =~ /\\.(tex|ltx)$/i",
+          "group": "retex@2"
+        },
+        {
+          "command": "retex.export",
+          "when": "resourceExtname =~ /\\.(tex|ltx)$/i",
+          "group": "retex@3"
+        },
+        {
+          "command": "retex.settings",
+          "when": "resourceExtname =~ /\\.(tex|ltx)$/i",
+          "group": "retex@4"
+        },
+        {
+          "command": "retex.htmlTemplate",
+          "when": "resourceExtname =~ /\\.(tex|ltx)$/i",
+          "group": "retex@5"
+        },
+        {
+          "command": "retex.doctor",
+          "when": "resourceExtname =~ /\\.(tex|ltx)$/i",
+          "group": "retex@6"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "retex.build",
+          "when": "resourceExtname =~ /\\.(tex|ltx)$/i",
+          "group": "navigation"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "retex.build",
+        "key": "ctrl+alt+b",
+        "mac": "cmd+alt+b",
+        "when": "editorLangId == latex"
+      },
+      {
+        "command": "retex.preview",
+        "key": "ctrl+alt+v",
+        "mac": "cmd+alt+v",
+        "when": "editorLangId == latex"
+      },
+      {
+        "command": "retex.sync",
+        "key": "ctrl+alt+j",
+        "mac": "cmd+alt+j",
+        "when": "editorLangId == latex"
+      },
+      {
+        "command": "retex.outline",
+        "key": "ctrl+alt+o",
+        "mac": "cmd+alt+o",
+        "when": "editorLangId == latex"
+      }
+    ],
+    "configuration": [
+      {
+        "id": "retex0",
+        "title": "ReTeX · 引擎与项目",
+        "order": 1,
+        "properties": {
+          "retex.executable": {
+            "type": "string",
+            "scope": "machine",
+            "default": "",
+            "description": "本机已安装的 ReTeX 可执行文件绝对路径。留空从 PATH 查找。插件不会下载或安装引擎。"
+          },
+          "retex.engine": {
+            "type": "string",
+            "default": "auto",
+            "scope": "resource",
+            "description": "选择 ReTeX 或由本机 latexmk 调度的原生 LaTeX 引擎。原生模式需要安装相应的 TeX 发行版。",
+            "enum": [
+              "auto",
+              "lualatex",
+              "pdflatex",
+              "native-latexmk",
+              "native-pdflatex",
+              "native-xelatex",
+              "native-lualatex"
+            ],
+            "enumDescriptions": [
+              "由 retex 检测，支持 JSON 诊断和常驻增量编译。",
+              "强制 LuaLaTeX 兼容模式，解析传统 TeX 日志。",
+              "强制 pdfLaTeX 兼容模式（实验性），结果可能与原生 pdfTeX 有差异。",
+              "原生 latexmk，沿用项目的 $pdf_mode，未指定时生成 pdfLaTeX PDF。",
+              "原生 pdfLaTeX，经 latexmk -pdf 构建。",
+              "原生 XeLaTeX，经 latexmk -pdfxe 构建。",
+              "原生 LuaLaTeX，经 latexmk -pdflua 构建。"
+            ]
+          },
+          "retex.rootFile": {
+            "type": "string",
+            "default": "",
+            "scope": "resource",
+            "description": "工作区相对路径，例如 paper/main.tex。留空时优先识别 % !TeX root 和最近的主文档。"
+          },
+          "retex.outputDirectory": {
+            "type": "string",
+            "default": "build/retex",
+            "scope": "resource",
+            "description": "相对主文档的构建目录。插件在其下按作业名建立子目录，不支持绝对路径或 ..。"
+          },
+          "retex.jobName": {
+            "type": "string",
+            "default": "",
+            "scope": "resource",
+            "description": "输出作业名（不含路径或扩展名）。留空沿用主文档文件名。"
+          },
+          "retex.texLiveYear": {
+            "type": "string",
+            "default": "",
+            "scope": "resource",
+            "description": "指定 TeX Live 年份，例如 2026。留空使用引擎默认值。",
+            "pattern": "^(|20[0-9]{2})$"
+          },
+          "retex.texInputs": {
+            "type": "array",
+            "default": [],
+            "scope": "resource",
+            "description": "额外 TeX 搜索路径，按优先级排列。支持相对路径、// 和 ${workspaceFolder}。",
+            "items": {
+              "type": "string"
+            }
+          },
+          "retex.native.latexmkPath": {
+            "type": "string",
+            "scope": "machine",
+            "default": "latexmk",
+            "description": "原生模式使用的 latexmk 命令名或绝对路径。引擎与辅助工具从 PATH 查找。"
+          },
+          "retex.engineCycle": {
+            "type": "array",
+            "scope": "resource",
+            "default": [],
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "lualatex",
+                "pdflatex",
+                "native-latexmk",
+                "native-pdflatex",
+                "native-xelatex",
+                "native-lualatex"
+              ]
+            },
+            "description": "状态栏循环模式及顺序。至少选择两项，例如 auto 和 native-xelatex。留空或不足两项循环所有模式。命令面板始终显示全部模式。"
+          }
+        }
+      },
+      {
+        "id": "retex1",
+        "title": "ReTeX · 构建与增量编译",
+        "order": 2,
+        "properties": {
+          "retex.autoBuild": {
+            "type": "boolean",
+            "scope": "resource",
+            "default": true,
+            "description": "保存 TeX 或 BibTeX 文件后编译，连续保存合并。"
+          },
+          "retex.buildDelay": {
+            "type": "integer",
+            "default": 600,
+            "scope": "resource",
+            "description": "连续保存时合并构建的延迟（毫秒）。",
+            "minimum": 0,
+            "maximum": 60000
+          },
+          "retex.watchOnBuild": {
+            "type": "boolean",
+            "default": false,
+            "scope": "resource",
+            "description": "手动构建后保留一个 retex --watch 进程，自动增量编译依赖文件。仅适用于 auto。可用停止命令退出。"
+          },
+          "retex.checkpointMs": {
+            "type": "integer",
+            "default": 0,
+            "scope": "resource",
+            "description": "增量编译两次页面检查点的最小间隔（毫秒）。0 沿用引擎默认值。",
+            "minimum": 0
+          },
+          "retex.passes": {
+            "type": "integer",
+            "default": 0,
+            "scope": "resource",
+            "description": "最大排版轮数。0 由引擎决定，1 为单轮，交叉引用可能尚未稳定。",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "retex.maxExpansions": {
+            "type": "integer",
+            "default": 100000000,
+            "scope": "resource",
+            "description": "单轮宏展开次数上限。0 表示无限制。",
+            "minimum": 0
+          },
+          "retex.haltOnError": {
+            "type": "boolean",
+            "default": false,
+            "scope": "resource",
+            "description": "在第一个排版错误处停止。"
+          },
+          "retex.draftImages": {
+            "type": "boolean",
+            "default": false,
+            "scope": "resource",
+            "description": "草稿模式用边框代替图片，提高图像密集文档的编译速度。"
+          },
+          "retex.timeoutMs": {
+            "type": "integer",
+            "default": 0,
+            "scope": "resource",
+            "description": "单次编译、导出或常驻编译中每一轮构建的超时（毫秒）。0 不限制。",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "retex.symbols": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "生成引用与章节导航索引。关闭可减少长文档的数据传输与解析。"
+          },
+          "retex.recorder": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "写入 .fls 依赖记录。兼容模式的符号索引依赖它，启用索引时将自动打开。"
+          },
+          "retex.externalDocuments": {
+            "scope": "resource",
+            "type": "boolean",
+            "default": true,
+            "description": "对工作区内 xr / xr-hyper 的字面路径自动构建外部文档，隔离辅助文件。关闭后自行提供 .aux。"
+          },
+          "retex.externalRounds": {
+            "scope": "resource",
+            "type": "integer",
+            "default": 4,
+            "minimum": 1,
+            "maximum": 10,
+            "description": "相互引用的主文档最多进行几轮联合编译。独立于单个文档的 passes。"
+          }
+        }
+      },
+      {
+        "id": "retex2",
+        "title": "ReTeX · 宏包与环境",
+        "order": 3,
+        "properties": {
+          "retex.offline": {
+            "type": "boolean",
+            "scope": "machine",
+            "default": true,
+            "description": "默认禁止 ReTeX 下载宏包。只有用户可更改此项，工作区不能覆盖。"
+          },
+          "retex.readLatexmkrc": {
+            "type": "boolean",
+            "default": true,
+            "scope": "machine",
+            "description": "允许 ReTeX 读取有限配置。原生 latexmk 默认使用 -norc，仅显式加载已授权的项目配置。关闭后两者都忽略项目配置。"
+          },
+          "retex.ctexFontset": {
+            "type": "string",
+            "scope": "resource",
+            "enum": [
+              "auto",
+              "document",
+              "fandol"
+            ],
+            "default": "auto",
+            "description": "auto 仅在 ReTeX 编译 macOS CTeX 文档时使用 Fandol，原生模式沿用原稿。fandol 显式启用，document 关闭。"
+          },
+          "retex.cacheDirectory": {
+            "type": "string",
+            "default": "",
+            "scope": "machine",
+            "description": "RETEX_CACHE 缓存目录。留空使用默认位置。"
+          },
+          "retex.repository": {
+            "type": "string",
+            "default": "",
+            "scope": "machine",
+            "description": "RETEX_REPOSITORY 对应的 TeX Live 宏包镜像地址。"
+          },
+          "retex.environment": {
+            "type": "object",
+            "default": {},
+            "scope": "machine",
+            "description": "传给 retex 的额外环境变量，支持 ${workspaceFolder}、${rootDir} 和 ${jobName}。",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "retex.shellEscape": {
+            "type": "string",
+            "default": "disabled",
+            "scope": "machine",
+            "description": "允许 TeX 文档调用系统程序的范围。仅可在用户设置中为可信文档启用。",
+            "enum": [
+              "disabled",
+              "restricted",
+              "enabled"
+            ]
+          },
+          "retex.socket": {
+            "type": "boolean",
+            "default": false,
+            "scope": "machine",
+            "description": "允许文档 Lua 使用网络套接字。仅限用户设置。"
+          },
+          "retex.safer": {
+            "type": "boolean",
+            "default": false,
+            "scope": "machine",
+            "description": "使用 -safer 限制 Lua 打开文件和启动程序。"
+          },
+          "retex.extraArgs": {
+            "type": "array",
+            "default": [],
+            "scope": "machine",
+            "description": "额外 retex 参数，每项一个参数。由插件管理的输入输出、协议和常驻参数不可重复设置。",
+            "items": {
+              "type": "string"
+            }
+          },
+          "retex.terminalArgs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [
+              "--help"
+            ],
+            "scope": "machine",
+            "description": "自定义终端命令的参数模板。每项一个参数，支持 ${rootFile}、${rootDir}、${workspaceFolder} 和 ${jobName}。仅在手动调用并确认参数后执行。"
+          }
+        }
+      },
+      {
+        "id": "retex3",
+        "title": "ReTeX · 预览与诊断",
+        "order": 4,
+        "properties": {
+          "retex.previewAfterBuild": {
+            "type": "boolean",
+            "scope": "resource",
+            "default": true,
+            "description": "手动编译成功后打开侧边预览。"
+          },
+          "retex.restorePreview": {
+            "type": "boolean",
+            "default": false,
+            "scope": "resource",
+            "description": "启动插件时，如果当前论文已有成功的构建结果，恢复 PDF 侧边预览。"
+          },
+          "retex.bibWarnings": {
+            "type": "boolean",
+            "scope": "resource",
+            "default": false,
+            "description": "在问题面板列出 BibTeX 的所有元数据警告。完整消息始终保留在编译日志。"
+          },
+          "retex.synctex": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "生成 SyncTeX 文件并启用 PDF 双向定位。"
+          },
+          "retex.synctexExecutable": {
+            "type": "string",
+            "default": "synctex",
+            "scope": "machine",
+            "description": "SyncTeX 命令名或可执行文件路径。"
+          },
+          "retex.showWarnings": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "在问题面板显示警告。"
+          },
+          "retex.showHints": {
+            "type": "boolean",
+            "default": false,
+            "scope": "resource",
+            "description": "在问题面板显示 retex 的提示。"
+          },
+          "retex.verbose": {
+            "type": "boolean",
+            "default": false,
+            "scope": "resource",
+            "description": "在输出面板显示编译轮次、完整诊断及工具消息。"
+          }
+        }
+      },
+      {
+        "id": "retex4",
+        "title": "ReTeX · 导出与印刷",
+        "order": 5,
+        "properties": {
+          "retex.export.format": {
+            "type": "string",
+            "default": "html",
+            "scope": "resource",
+            "description": "“按设置导出”的默认格式。独立导出不覆盖预览。",
+            "enum": [
+              "html",
+              "md",
+              "docx",
+              "odt",
+              "pptx",
+              "odp",
+              "svg",
+              "dvi",
+              "pdf-ua",
+              "pdf-x4",
+              "pdf-x1a",
+              "pdf,pdf-x4",
+              "pdf,pdf-x1a",
+              "pdf"
+            ]
+          },
+          "retex.accessible": {
+            "type": "boolean",
+            "default": false,
+            "scope": "resource",
+            "description": "普通 PDF 构建启用 --accessible 标签和无障碍检查。"
+          },
+          "retex.export.outputIntent": {
+            "type": "string",
+            "default": "",
+            "scope": "resource",
+            "description": "PDF/X 输出条件（例如 FOGRA39）或 ICC 文件路径。"
+          },
+          "retex.export.bleed": {
+            "type": "string",
+            "default": "",
+            "scope": "resource",
+            "description": "PDF/X 出血宽度，例如 3mm。"
+          },
+          "retex.export.cropMarks": {
+            "type": "boolean",
+            "default": false,
+            "scope": "resource",
+            "description": "在 PDF/X 出血范围外打印裁切标记。"
+          },
+          "retex.export.blackOverprint": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "允许 PDF/X 中的黑色小字和细线叠印。"
+          },
+          "retex.export.htmlAssets": {
+            "type": "string",
+            "default": "inline",
+            "scope": "resource",
+            "description": "HTML 中的字体与图像使用内嵌或独立资源目录。",
+            "enum": [
+              "inline",
+              "files"
+            ]
+          },
+          "retex.export.htmlSplit": {
+            "type": "string",
+            "default": "none",
+            "scope": "resource",
+            "description": "按章或节拆分 HTML。",
+            "enum": [
+              "none",
+              "chapter",
+              "section"
+            ]
+          },
+          "retex.export.htmlRasterAbove": {
+            "type": "string",
+            "default": "",
+            "scope": "resource",
+            "description": "HTML 中 SVG 超过该大小时栅格化，例如 500k 或 none。"
+          },
+          "retex.export.overlays": {
+            "type": "string",
+            "default": "animations",
+            "scope": "resource",
+            "description": "将 Beamer 叠层导出为动画或独立幻灯片。",
+            "enum": [
+              "animations",
+              "slides"
+            ]
+          },
+          "retex.export.htmlReader": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "单文件 HTML 导出时另存阅读版，适配宽图并按 .aux 中的唯一编号修复公式及图表锚点。保留原始文件。"
+          },
+          "retex.export.htmlArgs": {
+            "scope": "resource",
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "markdownDescription": "HTML 专用命令行参数数组，覆盖同名设置。支持 `--html-assets=files`、`--html-split=section`、`--html-raster-above=500k`。参阅 [ReTeX 用户手册](https://severin-lemaignan.gitlab.io/retex/retex-manual-8.html#subsection.7.6)。"
+          }
+        }
+      },
+      {
+        "id": "retex5",
+        "title": "ReTeX · 格式化 · latexindent",
+        "order": 6,
+        "properties": {
+          "retex.format.enabled": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "提供文档与选区格式化。保存时自动格式化由 VS Code editor.formatOnSave 控制。"
+          },
+          "retex.format.executable": {
+            "type": "string",
+            "default": "latexindent",
+            "scope": "machine",
+            "description": "latexindent 命令名或绝对路径。"
+          },
+          "retex.format.settings": {
+            "type": "string",
+            "default": "local",
+            "scope": "resource",
+            "description": "选择 YAML 配置来源。",
+            "enum": [
+              "local",
+              "user",
+              "defaults"
+            ],
+            "enumDescriptions": [
+              "查找最近的 latexindent.yaml 或 localSettings.yaml（包括隐藏文件），也可显式指定。",
+              "仅使用用户配置和内置默认值。",
+              "仅使用 latexindent 内置默认值。"
+            ]
+          },
+          "retex.format.yamlFiles": {
+            "type": "array",
+            "default": [],
+            "scope": "resource",
+            "description": "local 模式下按顺序加载的 YAML 文件。相对路径基于工作区，支持 ${fileDirname}。",
+            "items": {
+              "type": "string"
+            }
+          },
+          "retex.format.yaml": {
+            "type": "string",
+            "default": "",
+            "scope": "resource",
+            "description": "附加 -y 参数，例如 defaultIndent: \"  \"。优先于缩进设置。"
+          },
+          "retex.format.indent": {
+            "type": "string",
+            "default": "yaml",
+            "scope": "resource",
+            "description": "缩进来源。默认尊重 YAML，editor 使用 VS Code 当前编辑器的缩进。",
+            "enum": [
+              "yaml",
+              "editor",
+              "spaces",
+              "tab"
+            ]
+          },
+          "retex.format.indentSize": {
+            "type": "integer",
+            "default": 2,
+            "scope": "resource",
+            "description": "spaces 模式的空格数。",
+            "minimum": 1,
+            "maximum": 16
+          },
+          "retex.format.modifyLineBreaks": {
+            "type": "boolean",
+            "default": false,
+            "scope": "resource",
+            "description": "启用 -m。允许 YAML 规则调整换行。"
+          },
+          "retex.format.replacement": {
+            "type": "string",
+            "default": "off",
+            "scope": "resource",
+            "description": "替换规则，依次对应禁用、-rv、-r 和 -rr。",
+            "enum": [
+              "off",
+              "respectVerbatim",
+              "all",
+              "only"
+            ]
+          },
+          "retex.format.gcString": {
+            "type": "boolean",
+            "default": false,
+            "scope": "resource",
+            "description": "启用 --GCString 计算 Unicode 表格宽度，需要 Perl Unicode::GCString 模块。"
+          },
+          "retex.format.extraArgs": {
+            "type": "array",
+            "default": [],
+            "scope": "machine",
+            "description": "附加 latexindent 参数，每项一个。禁止覆盖文件、输出重定向和检查模式。",
+            "items": {
+              "type": "string"
+            }
+          },
+          "retex.format.timeoutMs": {
+            "type": "integer",
+            "default": 15000,
+            "scope": "resource",
+            "description": "格式化超时（毫秒），0 不限制。",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "retex.format.maxFileSizeKB": {
+            "type": "integer",
+            "default": 4096,
+            "scope": "resource",
+            "description": "允许格式化的最大文件大小（KiB）。0 不限制。",
+            "minimum": 0
+          }
+        }
+      }
+    ],
+    "taskDefinitions": [
+      {
+        "type": "retex",
+        "required": [
+          "task"
+        ],
+        "properties": {
+          "task": {
+            "type": "string",
+            "enum": [
+              "build"
+            ],
+            "description": "编译当前 LaTeX 论文。"
+          },
+          "file": {
+            "type": "string",
+            "description": "可选，工作区文件夹内的相对文件名。默认使用当前编辑器。"
+          }
+        }
+      }
+    ]
+  },
+  "prettier": {
+    "semi": false,
+    "singleQuote": true,
+    "printWidth": 105
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lartpang/vscode-retex-workshop.git"
+  },
+  "bugs": {
+    "url": "https://github.com/lartpang/vscode-retex-workshop/issues"
+  },
+  "homepage": "https://github.com/lartpang/vscode-retex-workshop#readme"
+}
