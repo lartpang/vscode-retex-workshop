@@ -1,4 +1,4 @@
-# ReTeX Workshop 0.5.0 Settings Reference
+# ReTeX Workshop 0.5.1 Settings Reference
 
 Run **ReTeX: Settings** to edit these options. User settings apply to this machine. Workspace settings can override defaults for a project.
 

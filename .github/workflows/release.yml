@@ -117,14 +117,24 @@ jobs:
           test -f "$VSIX" && test ! -L "$VSIX" || exit 1
           sha256sum "$VSIX" > SHA256SUMS.txt
           test "$(cut -d ' ' -f 1 SHA256SUMS.txt)" = "$DIGEST"
-          cat > notes.md <<EOF
-          适用于 **macOS Apple Silicon** 和 **VS Code 1.100.0 及以上版本**。
+          unzip -p "$VSIX" extension/changelog.md | awk -v heading="## ${TAG#v}" '
+            /^## / { selected = ($0 == heading); next }
+            selected && NF { found = 1 }
+            selected { print }
+            END { if (!found) exit 1 }
+          ' > changes.md
+          echo "## What's new" > notes.md
+          cat changes.md >> notes.md
+          cat >> notes.md <<EOF
+          ## Installation
 
-          1. 下载下方的 **$VSIX**，在 VS Code 命令面板运行 **Extensions: Install from VSIX…**。
-          2. 运行 **ReTeX: Check Installation**。插件只调用本机已有的工具，不会自动安装引擎。
-          3. 在可信项目中打开 LaTeX 文档，点击状态栏切换引擎，使用编辑器右上角的按钮编译。
+          Requires **macOS on Apple Silicon** and **VS Code 1.100.0 or later**.
 
-          [版本更新]($GITHUB_SERVER_URL/$GH_REPO/blob/$TAG/CHANGELOG.md) · [使用说明]($GITHUB_SERVER_URL/$GH_REPO/blob/$TAG/README.md) · [设置参考]($GITHUB_SERVER_URL/$GH_REPO/blob/$TAG/SETTINGS.md)
+          1. Download **$VSIX** and run **Extensions: Install from VSIX…** in VS Code.
+          2. Run **ReTeX: Check Installation**. The extension uses locally installed tools and never installs an engine for you.
+          3. Open a LaTeX file in a trusted workspace, select an engine in the status bar and click **▶** to build.
+
+          [Quick start]($GITHUB_SERVER_URL/$GH_REPO/blob/$TAG/README.md) · [中文指南]($GITHUB_SERVER_URL/$GH_REPO/blob/$TAG/README.zh-CN.md) · [Settings]($GITHUB_SERVER_URL/$GH_REPO/blob/$TAG/SETTINGS.md) · [Changelog]($GITHUB_SERVER_URL/$GH_REPO/blob/$TAG/CHANGELOG.md)
 
           VSIX SHA-256 · \`$DIGEST\`
           EOF

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.1
+
+- Use English for all 28 commands, 66 settings, status bar controls, PDF preview controls and extension messages in every VS Code display language.
+- Fix **ReTeX: Settings** so it opens the installed extension’s settings instead of searching for the old development ID.
+- Introduce a hand-drawn extension icon and shorter English and Simplified Chinese guides covering portable ReTeX binaries and offline packages.
+- Build and verify tagged VSIX packages with GitHub Actions and publish a SHA-256 checksum alongside each release.
+
+Existing settings, command IDs and keyboard shortcuts still work. No configuration changes are required.
+
 ## 0.5.0
 
 First public release for macOS on Apple Silicon. Requires VS Code 1.100.0 or later.
